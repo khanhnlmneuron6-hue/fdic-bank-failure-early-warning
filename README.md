@@ -1,14 +1,14 @@
 # A Reproducible Big-Data Pipeline for Bank Failure Early Warning (FDIC Call Reports)
 
-<p align="center"><img src="docs/banner.png" width="100%" alt="Bank Failure Early Warning: FDIC Call Reports pipeline"></p>
+<p align="center"><a href="FDIC_report.pdf"><img src="docs/banner.png" width="100%" alt="Bank Failure Early Warning: FDIC Call Reports pipeline"></a></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/Python-3.11-1D3557" alt="Python 3.11">
-<img src="https://img.shields.io/badge/Polars-2.1-287D8E" alt="Polars 2.1">
-<img src="https://img.shields.io/badge/PySpark-4.3-287D8E" alt="PySpark 4.3">
-<img src="https://img.shields.io/badge/scikit--learn-1.7-287D8E" alt="scikit-learn 1.7">
-<img src="https://img.shields.io/badge/XGBoost-3.2-287D8E" alt="XGBoost 3.2">
-<img src="https://img.shields.io/badge/report-PDF-1D3557" alt="Report PDF">
+<a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11-1D3557" alt="Python 3.11"></a>
+<a href="https://pola.rs/"><img src="https://img.shields.io/badge/Polars-2.1-287D8E" alt="Polars 2.1"></a>
+<a href="https://spark.apache.org/docs/latest/api/python/"><img src="https://img.shields.io/badge/PySpark-4.3-287D8E" alt="PySpark 4.3"></a>
+<a href="https://scikit-learn.org/"><img src="https://img.shields.io/badge/scikit--learn-1.7-287D8E" alt="scikit-learn 1.7"></a>
+<a href="https://xgboost.ai/"><img src="https://img.shields.io/badge/XGBoost-3.2-287D8E" alt="XGBoost 3.2"></a>
+<a href="FDIC_report.pdf"><img src="https://img.shields.io/badge/report-PDF-1D3557" alt="Report PDF"></a>
 </p>
 
 
