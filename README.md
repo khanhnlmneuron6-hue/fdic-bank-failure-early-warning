@@ -27,35 +27,22 @@ This is an academic data-engineering project: most of the work concerns acquisit
 
 ```mermaid
 flowchart LR
-    subgraph L1["1 · Acquisition & storage"]
-        direction TB
-        A["<b>FDIC BankFind API</b><br/>Financials · Failures · Institutions<br/>1984Q1–2026Q2, 1.68M records"] --> B["<b>Raw layer</b><br/>verbatim JSON gzip<br/>manifest + SHA-256 per quarter"]
-        B --> C["<b>Typed layer</b><br/>Parquet Zstd, one file per quarter<br/>514 MB vs 1,146 MB as CSV"]
-        C -.- G1["<b>Gate 1</b><br/>data complete and resumable<br/>hash and tamper checks"]
-    end
-    subgraph L2["2 · Data quality, panel & features"]
-        direction TB
-        D["<b>Quality report & EDA</b><br/>accounting rules · YTD to quarterly<br/>negative balances · form changes"] --> E["<b>Point-in-time panel</b><br/>one-quarter reporting lag<br/>exit-aware four-quarter labels"]
-        E --> F["<b>Feature table</b><br/>63 candidates: levels · dynamics · peers<br/>fitted on training rows only"]
-        F -.- G2["<b>Gates 2–4</b><br/>no look-ahead · engine parity<br/>train-only preprocessing"]
-    end
-    subgraph L3["3 · Models & evaluation"]
-        direction TB
-        H["<b>Forward folds 2008H1–2009H2</b><br/>6 models × 9 feature sets<br/>Caruana ensemble · config locked"] --> I["<b>Single test pass</b><br/>2013Q1–2025Q2 · 78 failed banks<br/>AP 0.296 vs 0.181 (CAMELS)"]
-        I --> J["<b>Outputs</b><br/>quarterly top-1% alert lists (64/78)<br/>cost thresholds · SHAP explanations"]
-        J -.- G3["<b>Gates 5–10</b><br/>config lock · splits · MLlib · costs<br/>capital stress · reproduction"]
-    end
-    L1 ==> L2
-    L2 ==> L3
-    classDef stage fill:#FFFFFF,stroke:#111111,stroke-width:1px,color:#111111
+    A["FDIC BankFind API<br/>Financials · Failures · Institutions"] --> B["Raw layer<br/>JSON gzip + SHA-256 manifests"]
+    B --> C["Typed layer<br/>Parquet Zstd, one file per quarter"]
+    C --> D["Data quality<br/>EDA · accounting rules · YTD to quarterly"]
+    D --> E["Point-in-time panel<br/>one-quarter lag · exit-aware labels"]
+    E --> F["Features<br/>63 candidates: levels · dynamics · peers"]
+    F --> G["Models<br/>forward folds · locked config · single test pass"]
+    G --> H["Outputs<br/>quarterly alert lists · cost thresholds · SHAP"]
+    C -.- g1(["Gate 1: complete, resumable, SHA-256"])
+    E -.- g2(["Gates 2-4: no look-ahead, engine parity, train-only preprocessing"])
+    G -.- g3(["Gates 5-10: config lock, splits, MLlib parity, costs, stress, reproduction"])
+    classDef stage fill:#FFFFFF,stroke:#111111,color:#111111
     classDef output fill:#111111,stroke:#111111,color:#FFFFFF
-    classDef gate fill:#FFFFFF,stroke:#555555,stroke-dasharray:4 3,color:#333333
-    class A,B,C,D,E,F,H,I stage
-    class J output
-    class G1,G2,G3 gate
-    style L1 fill:#F5F5F5,stroke:#BBBBBB,color:#111111
-    style L2 fill:#F5F5F5,stroke:#BBBBBB,color:#111111
-    style L3 fill:#F5F5F5,stroke:#BBBBBB,color:#111111
+    classDef gate fill:#F5F5F5,stroke:#555555,stroke-dasharray:4 3,color:#333333
+    class A,B,C,D,E,F,G stage
+    class H output
+    class g1,g2,g3 gate
     linkStyle default stroke:#333333
 ```
 
