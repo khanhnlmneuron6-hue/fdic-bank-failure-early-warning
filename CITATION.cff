@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "A Reproducible Big-Data Pipeline for Bank Failure Early Warning: Evidence from FDIC Call Reports"
+authors:
+  - family-names: "Nguyen"
+    given-names: "Le Nam Khanh"
+    affiliation: "National Economics University, Hanoi"
+date-released: 2026-11-26
+type: software
+repository-code: "https://github.com/khanhnlmneuron6-hue/fdic-bank-failure-early-warning"
+keywords: [bank failure, early warning, FDIC, data engineering, Polars, PySpark, temporal validation]

@@ -1,7 +1,19 @@
 # A Reproducible Big-Data Pipeline for Bank Failure Early Warning (FDIC Call Reports)
 
+<p align="center"><img src="docs/banner.png" width="100%" alt="Bank Failure Early Warning: FDIC Call Reports pipeline"></p>
+
+<p align="center">
+<img src="https://img.shields.io/badge/Python-3.11-1D3557" alt="Python 3.11">
+<img src="https://img.shields.io/badge/Polars-2.1-287D8E" alt="Polars 2.1">
+<img src="https://img.shields.io/badge/PySpark-4.3-287D8E" alt="PySpark 4.3">
+<img src="https://img.shields.io/badge/scikit--learn-1.7-287D8E" alt="scikit-learn 1.7">
+<img src="https://img.shields.io/badge/XGBoost-3.2-287D8E" alt="XGBoost 3.2">
+<img src="https://img.shields.io/badge/report-PDF-1D3557" alt="Report PDF">
+</p>
+
+
 Replication package for the final individual report of *BFT65B Big Data Analytics in Finance*, National Economics University, 2026.
-Author: Nguyễn Lê Nam Khánh (11230976). Repository: https://github.com/khanhnlmneuron6-hue/fdic-bank-failure-early-warning
+Author: Nguyễn Lê Nam Khánh (11230976). Repository: https://github.com/khanhnlmneuron6-hue/fdic-bank-failure-early-warning · Report: [`FDIC_report.pdf`](FDIC_report.pdf) · Cite: [`CITATION.cff`](CITATION.cff)
 
 **Contents:** [Pipeline](#pipeline-at-a-glance) · [Data](#data-availability-and-provenance) · [Requirements](#computational-requirements) · [Code](#code) · [Replication](#instructions-to-replicators) · [Results](#main-results) · [Leakage safeguards](#leakage-safeguards) · [Sources](#sources-and-ai-assistance)
 
