@@ -1,0 +1,3 @@
+split,rows,positive_rows,events,events_with_cost,cost_zero,median_cost_musd,total_cost_musd,events_catchable_90d
+Validation 2011,29306,269,117,117,0,38.269449,7017.774258,95
+OOT 2013-2025Q2,270399,257,78,78,1,14.796940,38676.334150,66

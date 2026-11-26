@@ -1,0 +1,13 @@
+{
+  "train_rows": 264632,
+  "train_positive": 1115,
+  "validation_rows": 29306,
+  "test_rows": 262624,
+  "fit_seconds": {
+    "mllib_logit": 7.400115999975242,
+    "mllib_gbt": 24.335792708094232
+  },
+  "spark": "4.3.0",
+  "caps_learned_on": "train rows only",
+  "note": "fixed configuration, not tuned; test scored once; demo only"
+}

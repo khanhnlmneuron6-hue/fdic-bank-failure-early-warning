@@ -1,0 +1,25 @@
+{
+  "rows": 1682616,
+  "columns": 87,
+  "quarters": 170,
+  "banks": 24064,
+  "manifest_sha256": "4b7f0692f6491e3864fcd85bb6eeb42bac6a054bb65b43887338ff72186e7706",
+  "small_tables": {
+    "failures": {
+      "rows": 4117,
+      "api_total": 4117,
+      "complete": true
+    },
+    "institutions": {
+      "rows": 27835,
+      "api_total": 27835,
+      "complete": true
+    }
+  },
+  "machine": "macOS-26.3.1-arm64-arm-64bit",
+  "python": "3.11.18",
+  "polars": "2.1.0",
+  "pandas": "2.3.3",
+  "runs": 3,
+  "note": "warm OS cache; median of runs; benchmark copies deleted"
+}

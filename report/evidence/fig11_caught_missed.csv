@@ -1,0 +1,9 @@
+feature,caught,missed
+leverage_ratio,0.06535438,0.01266606
+eq_assets,0.03687258,0.00931148
+npa_assets,0.02860244,0.00163158
+state_npl_stress,-0.02236313,-0.0049679
+roa_ttm,0.01564813,0.0007981
+noi_ttm_assets,-0.0139929,-0.00045176
+eq_assets_peerpct,0.00681764,0.00052185
+roa_ttm_ewma,0.00544299,0.00020666

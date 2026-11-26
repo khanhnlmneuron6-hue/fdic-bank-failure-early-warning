@@ -1,0 +1,19 @@
+issue,evidence,rows,CERTs,cause,proposal
+Thiếu có cấu trúc theo thời kỳ (field chưa tồn tại),thiếu theo năm và quý; hồ sơ độ phủ; field thiếu cùng nhau,973735,22719,xác nhận: mỗi field có quý bắt đầu được báo cáo,giữ null + chỉ báo 'chưa có'; chọn field theo thời kỳ ở bước feature
+Thrift / một số CALLFORM thiếu nhiều field,thiếu theo biểu mẫu và loại ngân hàng; field thiếu cùng nhau,77721,4178,quan sát; ý nghĩa mã CALLFORM chưa có tài liệu,không điền; chỉ báo thiếu; tìm tài liệu mã CALLFORM
+DEPINS/DEPUNINS/DEPLGAMT null ở 1984Q1 (ngân hàng thương mại),thiếu theo quý,14780,14780,quan sát theo BKCLASS; nguyên nhân chưa xác nhận,giữ null; không nội suy từ quý sau
+Số 0 = 'không báo cáo' ở tỷ lệ vốn theo rủi ro (1984–89; CBLR từ 2020; CET1 trước 2015),tỷ lệ bằng 0 trên giá trị quan sát,1487594,24018,xác nhận một phần theo quy định vốn (12 CFR 324.12),"quy tắc theo field + thời kỳ, cờ 'không báo cáo'; không đổi 0 hàng loạt"
+"Giá trị phi lý về kế toán (âm ở field tồn kho, thành phần > ASSET, tỷ lệ-phần > 100 %)",giá trị bất thường về kế toán và cực trị,17074,3273,quan sát; LIAB/DEP > ASSET ≈ 100 % đi cùng vốn âm; phần còn lại chưa rõ,liệt kê vào DQ report; không xóa; quyết định khi làm sạch
+Tỷ lệ FDIC không bị chặn có cực trị cực lớn (mẫu số ≈ 0),giá trị bất thường về kế toán và cực trị,32069,6335,xác nhận (đếm); nguyên nhân: mẫu số nhỏ,ưu tiên tự tính tỷ lệ với quy tắc mẫu số; winsorize (nếu có) fit trên development
+Khoảng trống trong chuỗi quý của cùng CERT,khoảng trống giữa hai lần báo cáo,92,32,quan sát; nguyên nhân chưa xác nhận,lag/rolling theo quý lịch; không nội suy qua khoảng trống
+"ASSET ≠ LIAB + EQ vượt 0,1 % tài sản",đối soát bảng cân đối,3533,390,chưa xác nhận: có thể do lợi ích thiểu số không nằm trong EQ (từ khoảng 2009) và thrift 1984–89,giữ; cờ kiểm soát; xem xét tải field giải thích
+OTHBOR ≠ OTHBRF (trước ~2001),đối soát bảng cân đối,208382,8535,quan sát; định nghĩa chưa kiểm chứng,dùng OTHBOR (định nghĩa Correia et al.); OTHBRF chỉ đối chiếu
+DEPUNINS ≠ DEPDOM − DEPINS (đặc biệt từ 2008Q3),đối soát bảng cân đối,763465,22147,quan sát; trùng thời điểm nâng hạn mức bảo hiểm năm 2008,"không suy DEPUNINS từ field khác; dùng trực tiếp, ghi giới hạn"
+"Bản quý FDIC (NETINCQ, NONIIQ, NTLNLSQ) không khớp YTD ở 1985Q2–Q3",đối chiếu YTD với số quý theo bản ghi; chẩn đoán 1985Q2–Q3,35331,17712,quan sát theo bản ghi; vế sai chưa xác định,không dùng thẳng bản quý 1985Q2–Q3; so sánh với YTD de-cumulate và cờ
+"Ngoại lệ YTD ngoài 1985 (≈ 0,5 %/quý), gắn với tài sản nhảy > 25 %",đối chiếu YTD với số quý theo bản ghi,6252,4242,"chưa xác nhận: thường đi cùng tài sản tăng mạnh, có thể do sáp nhập","de-cumulate trong cùng năm, không qua khoảng trống; cờ sáp nhập"
+Sự kiện không có báo cáo trước sự kiện,ghép sự kiện phá sản với báo cáo,22,22,xác nhận: 16/22 trước quý đầu panel (phạm vi tải); 6 chưa rõ,ghi nhận ở Part 2; không thể tạo nhãn cho các sự kiện này
+"Báo cáo trên/sau ngày sự kiện (chủ yếu RTC conservatorship, assistance)",ghép sự kiện phá sản với báo cáo,4589,442,xác nhận theo từ điển FDIC (FAILDATE = ngày vào sở hữu nhà nước),dùng ngày sự kiện làm mốc; quý sau sự kiện không vào mẫu mô hình
+Failure ≤ 30 ngày sau ngày báo cáo (độ trễ công bố),ghép sự kiện phá sản với báo cáo,690,,chưa xác nhận: báo cáo có thể chưa công bố khi ngân hàng phá sản,độ trễ một quý giữa báo cáo và ngày dự báo xử lý trường hợp này
+Tỷ lệ không tính được (mẫu số ≤ 0 hoặc null),tỷ lệ không tính được,182325,5300,xác nhận (đếm trực tiếp),để null + cờ; không thay bằng 0
+Ngân hàng de novo (< 3 năm); ESTYMD sau REPDTE,tuổi ngân hàng và tỷ trọng de novo,66500,6579,xác nhận (đếm theo ESTYMD); 98 dòng ESTYMD > REPDTE chưa rõ,quyết định giữ/loại/cờ ở bước feature
+Institutions không khớp Financials (235 CERT thiếu; 51 ACTIVE = 0 có báo cáo 2026Q2),báo cáo cuối so với Institutions,,286,quan sát; snapshot Institutions tải sau 30/6/2026,chỉ dùng Institutions để audit; không làm feature

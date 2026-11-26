@@ -1,0 +1,1023 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fdicpaper_vi}
+\hypersetup{pdftitle={A Reproducible Big-Data Pipeline for Bank Failure Early Warning},pdfauthor={Nguyen Le Nam Khanh}}
+\graphicspath{{figures/}}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{2mm}
+{\fontsize{18}{22}\selectfont\bfseries A Reproducible Big-Data Pipeline\\for Bank Failure Early Warning\par}
+\vspace{2.5mm}
+{\normalsize Evidence from FDIC Call Reports\par}
+\vspace{5mm}
+{\large Nguyễn Lê Nam Khánh\par}
+\vspace{1.5mm}
+{\normalsize\itshape National Economics University, Hanoi\par}
+\vspace{1.5mm}
+{\normalsize Student ID: 11230976 \quad·\quad BFT65B Big Data Analytics in Finance \quad·\quad 26/11/2026\par}
+\vspace{4mm}
+{\bfseries Abstract\par}
+\vspace{1.5mm}
+\begin{minipage}{.93\textwidth}
+\small\setstretch{1.06}\setlength{\parindent}{0pt}
+With limited supervisory resources, identifying weakening banks early helps the regulator decide which institutions to review first, but the value of a warning depends on the quality of the data and on the credibility of the evaluation. This report uses 1.68 million quarterly financial reports of US banks published by the FDIC, 1984Q1--2026Q2, to build and evaluate a data pipeline for this purpose. Comparing storage formats and processing engines, Parquet partitioned by quarter reduces the footprint from 1,146 MB to 514 MB, and Polars runs the core transformations about 10 times faster than pandas, enough to run the whole pipeline on a laptop; Spark in local mode gives the same results but is not faster at this scale. The initial EDA shows that the full 1984--2025 series cannot be used for training as it stands: report forms and item definitions changed in 2001, income is reported year-to-date, and most banks leave the system through mergers rather than failures. The pipeline handles these issues before building the panel and applies a one-quarter publication lag.
+
+The models are trained on forecast quarters 2002--2009, the first period after the 2001 form change and one with enough failures from the 2008--2009 crisis; alert thresholds are chosen on 2011, and results are evaluated on 2013Q1--2025Q2 (78 failed banks). An ensemble of an iterative random forest, logistic regression and XGBoost reaches an average precision (AP) of 0.296, against 0.181 for a baseline logistic model on seven CAMELS ratios. With the alert list limited to 1\% of scored banks per quarter, the model identifies 64 of the 78 failed banks, with a median lead of about nine months. Performance falls clearly after 2020 because the model relies mainly on capital and asset-quality deterioration, while several banks that failed through deposit runs in 2023 are not ranked high because their failures were of a different nature. Cost-based alert thresholds depend on the assumed share of losses that early intervention could prevent. The system is therefore suited to supporting supervisory prioritisation.
+\end{minipage}\par
+\vspace{3mm}
+\begin{minipage}{\textwidth}
+\small\setstretch{1.0}\setlength{\parindent}{0pt}
+\textit{Keywords:} bank failure; financial data engineering; temporal validation; rare events; alert cost.
+\par\vspace{3mm}
+\textbf{Data and evaluation scope}\par\vspace{1.5mm}
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}Y@{}}
+\toprule
+GitHub & \url{https://github.com/khanhnlmneuron6-hue/fdic-bank-failure-early-warning}\\
+Acquisition & Public FDIC BankFind API, downloaded by quarter with pagination, retries and manifests; download date 06/11/2026.\\
+Data scope & Financials 1984Q1--2026Q2: 1,682,616 records, 170 quarters, 95 fields, 24,064 banks. Failures: 4,117 records. Institutions: 27,835 records.\\
+Training set & Forecast quarters 2002Q2--2009Q4: 264,632 labelled observations, 1,115 positives, 335 failed banks.\\
+Validation & Forecast quarters of 2011: 29,306 labelled observations, 269 positives, 117 failed banks.\\
+Test & Forecast quarters 2013Q1--2025Q2: 262,624 labelled observations (270,399 scored), 257 positives, 78 failed banks; outcomes followed to 30/6/2026.\\
+\bottomrule
+\end{tabularx}
+\end{minipage}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\section{Introduction}
+In banking supervision, examination resources must be allocated according to differences in risk across institutions. An early-warning system supports this by ranking banks by their likelihood of distress, so that the supervisor can draw a priority list before each cycle. The difficulty is that bank failure is a rare event: in this report's 2013--2025 evaluation set, fewer than 0.1\% of bank-quarter observations fail within the next four quarters. At such a rate, a broad alert list consumes many review hours while containing few cases that truly need intervention, so the value of the system lies in putting those cases at the top of a short list.
+
+Because the event is rare, a model has enough cases to learn from only with a long history. A long history, however, comes with changes in report forms, item definitions and accounting practice, and with thousands of banks leaving the system for reasons other than failure. With few positive cases, an error in how a ratio is computed or a label assigned can be enough to distort the signal the model learns. The pipeline therefore has to meet two requirements: (1) keep the economic meaning of each item stable across reporting regimes, and (2) use only information published at the forecast date, to avoid information leakage. Because Vietnamese supervisory data are not publicly available, the report uses the Call Reports and failure history published by the FDIC to build and evaluate the pipeline in a setting with a long observed history. It answers three questions: how to store and process the data on a laptop, and when distributed infrastructure becomes necessary (Q1); which quality problems the raw data have and how to treat them without using future information (Q2); and whether the pipeline output supports an honest evaluation of an early-warning model (Q3).
+
+Prior work provides two foundations for this design. First, it establishes which financial ratios carry failure risk, which is also the source of the model's features. Cole and Gunther (1993) \citep{colegunther1993} show that capital, non-performing loans, earnings and large time deposits signal failure; Cole and White (2011) \citep{colewhite2011} re-examine these ratios for the 2009 failures. These results underpin the CAMELS-based feature set and the baseline logistic model. Correia, Luck and Verner (2025) \citep{correia2025}, with data up to 2024, describe failing banks through rising asset losses, deteriorating solvency and reliance on expensive funding; this study is used only as context for discussing results, not to select features. Second, it provides forecasting and evaluation methods. Petropoulos et al. (2020) \citep{petropoulos2020} compare random forests with logit and evaluate on a period after the training period, with a target that also includes assistance transactions. How distress is defined directly affects how forecasts are read. This report restricts the target to failure within four quarters after the forecast quarter and separates mergers and assistance, so classifying why banks leave the system becomes part of the data problem.
+
+On that basis, the report approaches the problem from the input side and makes three contributions: (i) a bank-quarter panel built with consistent rules on accounting, forecast timing and outcome definition, with automated gates checking completeness, point-in-time validity and reproducibility; (ii) measurements of storage, run time and memory on Polars, pandas and local Spark, as a basis for discussing when distributed infrastructure is warranted; (iii) an evaluation of predictive value under a limited alert budget and supervisory cost, with explanations of which failures accounting indicators identify and which they miss. Figure~\ref{fig:architecture} summarises the pipeline architecture; the following sections cover acquisition and storage, data quality and panel construction, computational efficiency, feature construction, and model validation.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig0_architecture.pdf}
+\caption{Pipeline architecture and where each group of gates runs}\label{fig:architecture}
+\papernotes{Each layer writes its output to disk and is checked before the next layer reads it; gate details in Table~\ref{tab:gates}.}
+\end{figure}
+
+\section{Acquisition and storage}\label{sec:storage}
+\subsection{Data source and completeness checks}
+The data were downloaded from the FDIC's public BankFind API \citep{fdicapi} on 06/11/2026, with the scope set by the assignment: ``Financials for every bank from 1984Q1 to 2026Q2, plus the full Failures and Institutions tables''. The loader calls the API quarter by quarter with a fixed list of 95 fields, pages through each quarter and retries on connection errors. For each reporting quarter it stores the raw response as compressed JSON, the typed data as Parquet, and a manifest with the field list, the row total reported by the API and the SHA-256 of both files. This structure identifies quarters already downloaded in full and allows an interrupted download to resume.
+
+The completeness check compares each quarter with its manifest. All 170 quarters have as many rows as the API total, no duplicated (CERT, REPDTE) keys, no missing CERT, and typed-file hashes that match the manifest. The two small tables also match the API totals: Failures 4,117 records, Institutions 27,835 records. These results describe the copy saved on 06/11/2026; the FDIC may revise figures later, so a new download can differ in revised values.
+
+The 95 fields cover the groups of indicators that research on US bank failures uses as CAMELS risk signals: capital, asset quality, earnings, liquidity and funding, and loan composition \citep{colegunther1993,colewhite2011,jingfang2018,clearyhebb2016}, together with fields for reconciliation (total liabilities, FDIC precomputed ratios, quarterly versions of income) and bank descriptors (bank class, report form code, establishment date, state). The panel and models use 50 fields; the others serve the quality report in Section~\ref{sec:quality}.
+
+\subsection{Storage design}
+The raw layer keeps the API responses verbatim, so every derived value can be traced back to its input. The analysis layer is typed Parquet partitioned by reporting quarter (\texttt{REPDTE=yyyymmdd}) with Zstd compression. Parquet stores data by column and keeps min/max statistics per row group, so queries read only the columns they need and skip row groups outside the filter \citep{parquet}. Partitioning by quarter matches the download unit, so each quarter can be re-downloaded, hash-checked and replaced on its own.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Schema, partitioning and compression of the storage layers}\label{tab:schema}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.16\linewidth}L{.20\linewidth}L{.20\linewidth}L{.38\linewidth}@{}}
+\toprule
+Layer & Format, compression & Partitioning & Schema\\
+\midrule
+Raw & JSON Lines, gzip; SHA-256 manifest & 170 files by quarter (Financials); 1 file per small table & Verbatim API response\\
+Typed Financials & Parquet, Zstd & \texttt{REPDTE=yyyymmdd}, two files per quarter & 95 fields: main file 87 columns (CERT Int64; REPDTE, BKCLASS, STNAME, CB String; 82 numeric fields Float64, USD thousands or \%), second file 8 fields with CERT, REPDTE, ASSET to check the same vintage\\
+Typed Failures & Parquet, Zstd & 1 file & 21 columns, 4,117 events (CERT, FAILDATE, RESTYPE, COST)\\
+Typed Institutions & Parquet, Zstd & 1 file & 152 columns, 27,835 institutions (snapshot at download date)\\
+Panel & Parquet, Zstd & 1 file & 635,384 bank--forecast-quarter observations, 38 columns\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Data types read from the actual Parquet schema. Source: \evidence{data/interim/}, \evidence{data/processed/panel.parquet}, \evidence{data/manifests/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Size and read time by storage layout, main Financials file of all quarters, 1,682,616 rows $\times$ 87 columns}\label{tab:storage}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Layout & MB & \makecell[r]{pandas\\full read (s)} & \makecell[r]{pandas\\6 columns (s)} & \makecell[r]{Polars filter 2008--12,\\6 columns (s)}\\
+\midrule
+CSV & 1,146 & 7.349 & 2.319 & 0.273\\
+CSV, gzip & 468 & -- & -- & --\\
+Parquet single file, Snappy & 564 & -- & -- & --\\
+Parquet single file, Zstd & 410 & 0.747 & 0.037 & 0.005\\
+Parquet by year, Zstd & 412 & -- & -- & 0.008\\
+Parquet by quarter, Zstd (main copy) & 514 & -- & -- & 0.013\\
+Compressed API JSON (raw layer) & 637 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Decimal MB. Times are medians of 3 runs with a warm cache. -- means the measurement was not run for that layout. Writing CSV gzip takes 47.1 s against 0.46 s for Parquet Zstd. Source: \evidence{outputs/storage/benchmark.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Table~\ref{tab:storage} compares layouts on the same main Financials file of all quarters (87 columns). Each read is the median of three runs on the same machine. Because measurements were taken with a warm operating-system cache, write times mainly reflect writing to memory rather than to disk.
+
+Single-file Parquet Zstd takes about 36\% of the CSV size and cuts the pandas six-column read from 2.319 s to 0.037 s, because the columnar format avoids parsing every row and column. For the 2008--2012 filter, row-group statistics let Polars read Parquet in 0.005 s against 0.273 s for CSV. The quarterly layout (about 45\% of CSV) costs about 25\% more space than a single file, because each file carries its own metadata and compression dictionary; in return it allows resumable downloads, hash checks and replacement per reporting period, so it is kept as the main copy.
+
+\subsection{Gates across the three pipeline layers}\label{sec:gates}
+The pipeline has three layers, and each layer has its own gates that run right after the step they protect (Table~\ref{tab:gates}). When a gate fails, the notebook stops there, so an error is confined to the layer and step where it arises instead of spreading to the model results. Later sections refer to the relevant gate when describing each step.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Ten safety gates across the three pipeline layers}\label{tab:gates}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.19\linewidth}L{.05\linewidth}L{.37\linewidth}L{.33\linewidth}@{}}
+\toprule
+Layer & Gate & Check & Runs right after\\
+\midrule
+1. Acquisition and storage & 1 & All 170 quarters, row counts equal API totals, SHA-256 match; editing or deleting a file triggers the right re-download & Download (Section~\ref{sec:storage})\\
+\addlinespace[2pt]
+2. Panel and features & 2 & Editing a later report does not change the inputs of earlier forecasts & Panel construction (Section~\ref{sec:quality})\\
+ & 3 & Polars, pandas and Spark give the same results on the representative workload & Benchmarks (Section~\ref{sec:processing})\\
+ & 4 & Preprocessing and feature selection learned on train only, including within each fold & Training (Section~\ref{sec:features})\\
+\addlinespace[2pt]
+3. Models and evaluation & 5 & Configuration, features, weights and thresholds equal the locked copy & Before the test evaluation\\
+ & 6 & Time split and label horizons as designed & After scoring the test\\
+ & 7 & MLlib logistic matches scikit-learn & Benchmark (Section~\ref{sec:models})\\
+ & 8 & Cost thresholds chosen on validation only & Cost analysis\\
+ & 9 & Scores rise when capital falls (capital stress) & Diagnostics\\
+ & 10 & Panel, validation forecasts, test scores and appendix reproduce the reference digests & End of notebook\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Gates numbered in notebook order; at the end of the notebook all ten are run again and summarised. Code: \evidence{src/gates.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\section{Data quality and panel construction}\label{sec:quality}
+\subsection{Initial exploratory analysis}\label{sec:eda}
+Before cleaning, the report explores all 170 quarters to answer three questions: which problems the data have, which period can be used for training, and how many failures each period contains for the split. The number of reporting banks falls steadily from 17,930 in 1984 to 4,313 in 2026, so the size of the quarterly panel changes almost fourfold over the series.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{eda_events.pdf}
+\caption{Failures by year and banks leaving the panel by reason, 1984--2025}\label{fig:eda_events}
+\papernotes{(A) RESTYPE = FAILURE events by year of failure, coloured by the year's role in the split design; numbers above the bars are period totals. (B) Banks leaving the panel by year of last report, classified from the Failures and Institutions tables (Section~\ref{sec:labels}). Source: \evidence{report/evidence/eda\_events.csv}.}
+\end{figure}
+
+Failures come in two waves (Figure~\ref{fig:eda_events}A): 2,241 in 1984--1993 and a second wave in 2008--2014; between and after the waves failures are very rare (Table~\ref{tab:eda_failures}). Hundreds of banks leave the panel every year, mostly through mergers or acquisitions (15,869 of 19,751 exits; Figure~\ref{fig:eda_events}B), so stopping reporting cannot be read as failure; Section~\ref{sec:labels} classifies exit reasons before labelling.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Failures by period and their role in the split design}\label{tab:eda_failures}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Failure year & Failures & Role\\
+\midrule
+1984--1993 & 2,241 & Old forms (032/033/034, TFR); history for lagged features only\\
+1994--2001 & 52 & Old forms; history only\\
+2002--2009 & 186 & Training period (forecast quarters 2002Q2--2009Q4)\\
+2010 & 157 & Gap so that training labels mature (still labels of 2009 forecasts)\\
+2011 & 92 & Validation\\
+2012 & 51 & Gap\\
+2013--2019 & 67 & Test\\
+2020--2025 & 13 & Test\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{RESTYPE = FAILURE events by year of failure date. Because the label looks at failure within four quarters after the forecast date, the failed banks in each set (335 train, 117 validation, 78 test) include failures of the following year, and a failure before the first forecast date of a set cannot become a positive row of that set; the 80 failures dated 2013--2025 therefore yield 78 failed banks with positive test rows. Source: \evidence{data/interim/failures.parquet}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{eda_quality.pdf}
+\caption{Problems by data field and the mix of report forms, 1984--2026}\label{fig:eda_missing}
+\papernotes{(A) Among the 81 numeric fields of the main Financials file, the number of fields with more than 50\% missing (not yet reported), 0.5\% to 50\% missing, and the number of fields with negative values among 24 items that cannot be negative, by period. (B) Share of reports by CALLFORM code each year. Field-level detail in Appendix~\ref{app:profiles}. Source: \evidence{report/evidence/eda\_quality.csv}.}
+\end{figure}
+
+Data quality improves clearly over time (Figure~\ref{fig:eda_missing}A). In 1984--1993, 8 fields are not yet reported and 21 are partly missing; from 2002 no field is more than 50\% missing. The five fields still partly missing in 2002--2009 (LNREAG, SCHF, SCAA, DDT, NTRTIME) are missing only in the TFR reports of savings institutions; reports on the other forms have no field missing above 0.5\%. Negative values in items that cannot be negative occur in every period but are rare (for example 232 SCHA rows and 88 ORE rows in 2002--2009) and are treated field by field in Section~\ref{sec:quality_rules}.
+
+The history used for training is chosen by the consistency of definitions and the coverage of the fields the panel uses. A longer history gives more failures, but not every historical observation carries the same financial definition. In 2001 commercial banks moved from forms 032/033/034 to 031/041 (Figure~\ref{fig:eda_missing}B), with a regrouping of loan categories, and during the transition to the end of 2001 the FDIC allowed some banks to report approximations in a few schedules \citep{fdicrc2002}. Savings institutions filed the TFR until 2011, but in 2002--2011 none of the fields the panel uses is missing in TFR reports. Combined with Table~\ref{tab:eda_failures}, training starts at forecast quarter 2002Q2 (report 2002Q1), the first quarter after the transition, and 2002--2009 contains enough failures from the 2008--2009 crisis to learn from. Reports before 2002 serve only as history for lags, four-quarter changes and moving averages, with the same cleaning rules and only where adjacent quarters are reported. The 92 failures of 2011 are enough to check the configuration and set alert thresholds; 2013--2025Q2 has 80 failures, above the assignment's minimum of 50, and covers both calm years and the 2023 failures.
+
+Two timing findings shape feature construction. First, income and expenses are reported year-to-date: the median interest income to assets rises from about 1.8\% in Q1 to 6.9\% in Q4, so using these fields directly would make Q4 always look more ``profitable'' than Q1; they must be converted to quarterly amounts (Section~\ref{sec:quality_rules}). Second, many banks fail only weeks to months after their last report date, 690 of them within 30 days, when that quarter's report was not yet due; information at the forecast date must therefore lag the reporting date (Section~\ref{sec:timing}). The issues found here are treated in the following sections.
+
+\subsection{Quality assessment and accounting-based cleaning}\label{sec:quality_rules}
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Main quality issues, evidence and treatment}\label{tab:quality}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.25\linewidth}L{.38\linewidth}L{.33\linewidth}@{}}
+\toprule
+Issue & Evidence & Treatment\\
+\midrule
+Income reported year-to-date (YTD) & FFIEC Schedule RI instructions \citep{ffiec}; quarterly amounts derived from YTD match the FDIC's independently published quarterly field NETINCQ in 99.68\% of 685,934 records 2001Q1--2025Q1 (difference $\le$ USD 1 thousand) & Q1 = YTD; Q2--Q4 = YTD$_t$ $-$ YTD$_{t-1}$, only for the same CERT, same year and adjacent quarters \citep{bankfindhelp}\\
+YTD breaks within the year & 277 negative INTINC/EINTEXP quarters at 251 banks; YTD falls below 50\% of the previous quarter & No subtraction across a break; the quarter is flagged and four-quarter features containing it are left missing\\
+Quarters 1985-06-30 and 1985-09-30 abnormally duplicated & 49 fields identical for 100\% of 17,853 CERTs (control 0.01--0.4\%) & Monetary fields of 1985-06-30 not used as inputs; outside the history the models use\\
+Negative equity, liabilities above total assets & 15,410 negative-equity rows, accounting-consistent & Kept as is: a distress signal\\
+Negative values in non-negative balances & 2,362 rows at 921 CERTs over 1984--2026 (ORE, SCHA, DEPUNINS, \ldots); 140 rows in the reports the models use & ORE, CHBAL, SC, INTAN set to 0; negative LNATRES leaves the reserve ratio missing; unused fields kept (see below)\\
+Denominator $\le$ 0 or very small & ROE up to 354,658\%, LNLSDEPR up to 2.1 $\times$ 10$^7$\% in FDIC ratios & Ratios computed from source fields; null when the denominator $\le$ 0; percentile caps learned on train\\
+Missing by period and reporting regime & TFR form 100 lacks SCHF/SCAA/ASSTLT in 26,155 rows; RBCRWAJ empty for 35--39\% of banks from 2020 under the CBLR framework \citep{cblr} & Kept as null; risk-based capital ratios not used; LOCF $\le$ 4 quarters then KNN within the fold\\
+Change in the uninsured-deposit definition & Median share falls from 21.4\% to 10.4\% in 2009Q3 when the USD 250 thousand limit enters the report \citep{fdicfil2009}; rises 3.2 points in 2013Q1 & Uninsured-deposit share removed from the candidate features\\
+Gaps in the quarterly series & 33 gaps at 32 CERTs & Lags and changes computed on calendar quarters, no interpolation\\
+No history of report versions & The API returns current, possibly revised values & Limitation; the one-quarter lag does not fix it\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Counts on development-period reports unless stated otherwise. Source: \evidence{outputs/quality/issue_summary.csv}, \evidence{outputs/quality/report.txt}, \evidence{src/panel.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The checks in Section~\ref{sec:storage} confirm that the data are complete relative to the FDIC source, but say nothing about the validity of the reported values. Over four decades, an unusual change may reflect genuine financial deterioration, a data error or a change in reporting rules, and each needs a different treatment. To tell them apart, the pipeline profiles each field over 170 quarters (missing share, zero share, P10, median, P90 and change from the previous quarter; Table~\ref{tab:missing_period}, Appendix~\ref{app:profiles}) and runs accounting checks on every record. Statistics cover the 95 source fields and 64 derived variables (the 63 model candidates plus the uninsured-deposit share, removed in Section~\ref{sec:features}). Treatment rules were set after checking anomalies against FDIC/FFIEC documentation and the records involved. Table~\ref{tab:quality} summarises the issues that affect information timing or model features.
+
+The issues in Table~\ref{tab:quality} have three sources. (1) Accounting practice: income is reported year-to-date, and mishandling the cumulative amounts or mid-year breaks creates quarterly income that does not exist. (2) Changes in reporting rules: the median uninsured-deposit share drops from 21.4\% to 10.4\% in 2009Q3, when the USD 250 thousand insurance limit enters the report. Used directly, this item would make banks' funding look ``safer'' only because the definition changed, so it is removed from the candidates. (3) Invalid values, which must be separated from two kinds of value easily confused with them: true zeros (a bank without interbank borrowing) and undefined values (zero denominators). Turning undefined values into 0 would distort ratios of small or distressed banks, so the pipeline computes every ratio from source fields, leaves it missing when the denominator is not positive, and uses FDIC precomputed ratios only for reconciliation. Negative equity, by contrast, is a statistical anomaly but a genuine economic signal, and is kept.
+
+For negative balances, setting them to 0 is a cleaning convention of floor clipping at 0, not an accounting conclusion. In the 2001--2025 reports the models use, it touches 136 rows: 113 ORE rows with a median negative value of only 0.008\% of total assets, plus 2 CHBAL, 11 SC and 10 INTAN rows. Most are small deviations around 0, but some are large, such as a negative SC equal to 44\% of total assets; replacing them with 0 is a pipeline convention, not a recovery of the true accounting value. For loan fields, negative values are not set to 0 but leave the related ratio missing, to be filled like any missing value. In the same reports, non-performing loans, gross loans and other borrowings have no negative rows and the loan-loss reserve has 4, so this rule touches only 4 records. Before/after profiles of the main fields are in Table~\ref{tab:field_ba} (Appendix~\ref{app:profiles}).
+
+\subsection{Scored population, outcomes and labels}\label{sec:labels}
+Labelling answers two different questions: at the forecast date, which banks should be scored, and four quarters later, what happened to each of them? A bank that disappears from Financials has not necessarily failed; it may have merged, received assistance or closed voluntarily. Pooling these events would make the target stop measuring the risk the system must predict. The pipeline therefore classifies why each bank stopped reporting, using the Failures and Institutions tables, the RESTYPE field and the successor ULTCERT \citep{bankfindhelp} (Table~\ref{tab:exits}). The Institutions \texttt{ACTIVE} field is the status at the download date and is not used to infer past status. A bank's status at each forecast date follows the effective dates of historical events: events after the forecast date are never used to drop a bank from the scored population.
+
+The EDA in Table~\ref{tab:exits} shows that mergers are the most common exit: 15,869 banks have a successor, against 2,839 failed banks. Inferring failure from stopping reporting would make most positive labels mergers. Labels are therefore built from each bank's event history, not from when it disappears from Financials. For bank $i$ at forecast quarter $q$,
+\begin{equation}
+y_{i,q}=\begin{cases}1, & \text{the bank fails in } (q,\ q+4\ \text{quarters}] \text{ with no prior assistance},\\ 0, & \text{no failure and still reporting at the end of the horizon},\\ \text{unlabelled}, & \text{otherwise},\end{cases}\label{eq:label}
+\end{equation}
+with labels using only events up to each set's cut-off (31/12/2010 for train, 31/12/2012 for validation, 30/6/2026 for test). Observations with $y=1$ are positives; a failed bank yields at most four positives, one for each of the four forecast quarters before the event. Observations of banks that merge or stop reporting within the horizon are unlabelled, because their four-quarter outcome is not observed to the end of the horizon under the same CERT. The assignment only states that mergers are not failures; another direct reading would label as 0 a merged bank that did not fail within the horizon. Leaving these unlabelled keeps AP and Brier on confirmed outcomes but shrinks the labelled set, and could bias the sample if merged banks differ systematically from surviving ones; the report has not tested sensitivity to this choice.
+
+At the forecast date the supervisor does not know which banks will later merge or stop reporting. Every eligible bank is therefore ranked, even if its outcome is later unconfirmed. Unlabelled observations do not enter AP or the Brier score, but they stay in the alert list and use review budget. On the test, the forecast set has 274,043 observations; 270,399 have scores from all three model components (the common scoring set), and the remaining 3,644 still lack inputs after filling, so iRF or logistic cannot score them. The common scoring set has 262,624 labelled observations, used for AP and outcome-based metrics, and 7,775 unlabelled ones that only enter the ranking. Restricting to the common scoring set loses no positive.
+
+\subsection{Point-in-time availability of information}\label{sec:timing}
+The end of an accounting period is not when its report becomes available to the supervisor. Without actual filing dates for each report, the report adopts a convention: the report of quarter $r$ is used only for forecasts at the end of quarter $r+1$ (\texttt{prediction\_as\_of} = report quarter end + 3 months). This follows the principle of using only information available at the forecast date in Lang, Peltonen and Sarlin (2018) \citep{lang2018}, who lag banking-sector indicators by one quarter and quarterly financial statements by two to reflect publication lags. For example, the report ending 31/3/2008 is used for the forecast of 30/6/2008, whose label looks at failure in the four quarters after 30/6/2008; the first training forecast, 2002Q2, uses the 2002Q1 report. This is a point-in-time approximation based on a one-quarter lag, not a fully point-in-time panel: the data downloaded in November 2026 are the revised version and may contain adjustments made after the forecast date. All dated data are joined on \texttt{report\_period\_end}, not on the forecast date. The FDIC data are the current version at the download date, not a history of published vintages; the one-quarter lag limits the use of reports not yet due, but cannot remove the effect of later revisions.
+
+Temporal validity is checked both in feature construction and in model evaluation, following the timing and preprocessing leakage scenarios in the review by Sasse et al. (2025) \citep{sasse2025}, through three checks. (1) In feature construction, a gate checks whether a change in a later report affects earlier forecasts: doubling ASSET in the 30/6/2008 report of CERT 14 changes the four-quarter asset growth at the 30/9/2008 forecast, which uses that report, from 36.7\% to 173.5\%, while every input of the forecasts up to 31/3/2008 is unchanged. An additional check covers many banks and every kind of feature at once: the panel and all features are rebuilt from reports up to 30/9/2011 only and compared with the full-history build on 332,518 forecast observations up to 31/12/2011 (10,466 banks, 78 columns); the two builds are identical. When ASSET is doubled in the 30/9/2011 report of the full build only, the comparison flags 38 differing columns at the 31/12/2011 forecast while every earlier forecast is unchanged, so the check is able to catch errors. (2) In training, time boundaries are asserted: each forward fold learns only from labels matured before the first forecast date of the part it scores, and KNN donors used for filling are no later than the last training observation. (3) Before results are summarised, the pipeline checks consistency between features, labels and scores: labels must match the (forecast date, CERT) order of the inputs, and each component's rebuilt score must match the saved score to $10^{-12}$. This last check secures the integrity of the pipeline. Checks (1) and (2) belong to gates 2 and 4 in Table~\ref{tab:gates}.
+
+These rules define the transformations needed to build the panel; the next section measures the computational cost of a representative chain of transformations, to see whether the volume of quarterly report data needs distributed processing.
+
+\section{Scalable processing}\label{sec:processing}
+\subsection{Computation design and the Polars execution plan}
+Building the panel involves four groups of operations: (1) row-wise computation, (2) access to the same bank's history, (3) joins with event tables, and (4) aggregation over time. To compare engines, the report uses a chain of transformations that covers all four groups and runs it on the same data: converting year-to-date income to quarterly amounts, fetching the same bank's value in the previous calendar quarter, computing ratios, joining failure dates to build a label, and aggregating by quarter. The chain is a simplified version: the label only looks at failure within one year, unlabelled observations are not separated, and it excludes the full feature construction and training. It is written as a lazy Polars query, so the engine sees the whole plan before running: \texttt{scan\_parquet} only builds the plan and execution happens at \texttt{collect()} \citep{polars}. This suits the FDIC workload because each computation needs only a small part of the 95 fields and several steps reread the same report table. The optimised plan shows three cost-saving mechanisms: less data read through projection pushdown (only 4 of the 87 columns of the main file are read, \texttt{PROJECT 4/87 COLUMNS}); fewer rows processed through predicate pushdown (the Failures filter is pushed down to the scan); and no repeated work thanks to a \texttt{CACHE} node reused by the lag joins. The plan shows that this reuse is planned; it is not a measurement of physical file scans. In the measured implementation, Polars optimises several steps together before running, whereas the pandas chain executes each step eagerly and may create intermediate tables.
+
+\subsection{Comparison with pandas and Spark}
+The three engines run the same chain on the same 1,682,616 rows; each measurement is the median of three runs. To limit the effect of JVM start-up and of reusing intermediate results, Spark is started and warmed up once before measuring, and a new query plan is built for each run. Table~\ref{tab:processing} and Figure~\ref{fig:processing} (Appendix) report the results.
+
+Timing comparisons are meaningful only if the engines give the same results. All 20 column comparisons (row table and quarterly table, Polars against pandas and against Spark) match, with a maximum absolute difference of 0; this covers only the representative chain, not the full feature construction, labelling with unlabelled observations, or training. On that basis, Polars completes the chain in 0.078 s, about 10 times faster than pandas, while local Spark needs 1.485 s. Between 1.68 and 6.73 million rows, Polars and pandas times grow roughly in proportion to data size and Polars keeps its lead at all three scales; three points are not enough to conclude about scalability at larger sizes.
+
+Two additional measurements separate the source of the advantage and measure the real pipeline. On the same workload, Polars eager (read every column, then compute) takes 0.68 s, pandas 0.95 s, Polars lazy 0.10 s and Polars lazy with the streaming engine 0.095 s (median of three runs, 10 threads on 10 cores). Most of Polars' advantage therefore comes from lazy query optimisation, reading only the needed columns and pushing filters down to the scan; the eager engine alone is only about 1.4 times faster than pandas. The real pipeline for the test period, from reading 97 report quarters to writing the feature table, runs in about 4 seconds (Table~\ref{tab:stages}); the two heaviest stages are the history-based features and the panel with KNN filling, both steps the representative workload leaves out.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Time and memory of each stage of the real pipeline, test period}\label{tab:stages}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Stage (Polars) & Seconds & \makecell[r]{Memory\\increase (MB)} & Rows out\\
+\midrule
+1. Read 97 report quarters, check schema & 0.19 & 1,075 & 688,668\\
+2. Accounting cleaning, YTD to quarterly & 0.10 & 77 & 688,668\\
+3. Classify exit reasons & 0.05 & 32 & 24,064\\
+4. Panel: eligibility, cost cap, KNN filling & 1.50 & 289 & 635,384\\
+5. Lags, four-quarter features, EWMA, peer percentiles, labels & 2.06 & 1,027 & 274,043\\
+6. Write feature table (Parquet Zstd) & 0.09 & 51 & 274,043\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{One consecutive run in the same process; memory is the peak RSS increase over the start of the stage, sampled every 10 ms. Stage 5 reads extra history from 1997 for lagged features. Source: \evidence{outputs/processing/pipeline\_stages.csv}, \evidence{outputs/processing/ablation.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Spark's physical plan suggests where the time difference comes from. For reading, Spark also reads only the needed columns (\texttt{FileScan parquet} with \texttt{ReadSchema}). For joins, the history join by bank and quarter requires sorting and repartitioning (\texttt{SortMergeJoin}, \texttt{Exchange} with \texttt{hashpartitioning(CERT, qi, 16)}), i.e. a shuffle; the small Failures table is broadcast to every task to avoid a shuffle (\texttt{BroadcastHashJoin}). For aggregation, results are aggregated locally in each partition and merged after the shuffle (two-phase \texttt{HashAggregate}), and Adaptive Query Execution coalesces small partitions \citep{spark}. These coordination steps plausibly explain the higher time when Spark runs on one machine; the report does not time individual operators, so it cannot split the difference by cause.
+
+\subsection{Infrastructure decision}
+On one machine, Polars runs the representative chain more efficiently than local Spark; the report has no measurement on a multi-machine cluster. For memory, three quantities must be distinguished. The main Financials file (87 columns) takes about 1.1 GB when fully loaded (1,104 MB as estimated by Polars). The representative chain needs only some of the fields, so the process peak is lower: 440 MB with lazy Polars on the full panel. Scaled to 6.73 million rows, peak memory is 1,216 MB with Polars and 2,084 MB with pandas, both within reach of a personal computer, and Polars still runs the chain in 0.34 s. Dividing the peak at the largest scale by the number of rows and assuming 8 GB for data, one machine could handle about 26 times the current panel with Polars and 15 times with pandas; this is an estimate for the measured workload, not an absolute limit of the engine nor a threshold that forces a move to Spark. At the current volume of quarterly report data, the results show no need to move these transformations to distributed infrastructure.
+
+Two kinds of workload could change that conclusion. Data-heavy workloads, such as daily transaction or deposit data for thousands of banks, may exceed one machine's memory and read bandwidth; a cluster then distributes data and transformations across machines. Compute-heavy workloads, such as hundreds of walk-forward refits or many cost scenarios, consist of independent tasks that can run in parallel. In this project the data transformations run in seconds and most of the time is spent training models, so the second kind deserves attention first if scaling is needed. The gain from parallelism remains bounded by the parts that must run sequentially, such as data preparation and merging results. Polars is therefore the main processing engine, while Spark serves to cross-check results and to illustrate deployment on a scalable architecture; moving to distributed infrastructure should be reconsidered when data volume, frequency or computational load exceed the tested range.
+
+\section{Feature construction and preprocessing}\label{sec:features}
+\subsection{Candidate features and economic rationale}
+The features answer three questions about a bank at the forecast date. (1) What is its financial condition: capital, asset quality, earnings and liquidity ratios in the latest report. (2) How is that condition changing: one- and four-quarter changes, four-quarter volatility and exponentially weighted moving averages capture deterioration, which usually lasts several quarters before failure. (3) How does the bank compare with similar banks: percentiles within its size and type group, and the state-level non-performing loan rate, put each ratio in the context of the same quarter. The candidate set has 63 features in the CAMELS framework (capital, asset quality, earnings, liquidity, funding, loan composition and size), built with the timing convention of Section~\ref{sec:quality}. Each feature's origin is recorded (Table~\ref{tab:features}). Grade A features appear in studies published before 2013. Grade B features appear in studies published after 2013 whose samples end before 2013, so they contain no information about the test failures. Grade C features are based on domain knowledge. Recording origins limits the risk of choosing indicators based on events in the evaluation period.
+
+The seven baseline features, used by the benchmark model M0, are equity/assets, non-performing loans/loans, reserves/loans, four-quarter ROA, loans/deposits, other borrowings/assets and log total assets. For ratios based on income, the numerator is the sum of four consecutive quarters after conversion from year-to-date amounts (Section~\ref{sec:quality}); for instance four-quarter ROA is the sum of four quarters of net income divided by end-of-period total assets. If a quarter is missing, the feature is left missing. Changes and volatilities use the same bank's value in the corresponding calendar quarter. EWMAs use only past quarters. Peer percentiles rank banks within the same report quarter and size group, among eligible banks before labels are attached.
+
+\subsection{Preprocessing learned on training data only}
+Every preprocessing parameter is estimated on training observations, because a winsor limit or fill value computed over the evaluation period would carry that period's information into the model. At the panel level, two rules (the upper cap of the cost/income ratio and KNN estimation of missing source fields with 5 nearest banks) use training observations 2002Q2--2009Q4. At the model level, parameters are re-estimated on the training observations of each model or fold.
+
+Three data issues are handled differently. For extreme values and different scales, the cap of the operating cost ratio is the 99.5th percentile of train; long-tailed features are capped at the 0.5th and 99.5th percentiles, one- or two-sided depending on the expected direction; StandardScaler standardises on observed values. For missing data, treatment depends on the model: XGBoost keeps missing values and learns their split direction during training; iRF and logistic need complete matrices, so missing values are filled with the bank's own latest value within four quarters (LOCF) under accounting rules, then by KNN with $k=5$, with donors taken from the fold's training data, the same report form, an earlier forecast date, and distances on five standardised ratios. For the high-dimensional feature set, a 64-tree random forest ranks features by Gini importance (top 15 for iRF, top 40 for XGBoost) and L1 logistic ($C=0.1$) keeps features with non-zero coefficients. The candidates exclude the uninsured-deposit share, because its definition changes within the training period (insurance limit raised from USD 100,000 to 250,000 in 2008--2010). Before/after profiles of the main features under the extreme-value caps are in Table~\ref{tab:feature_ba} (Appendix~\ref{app:profiles}); gate 4 checks that all these parameters come from train.
+
+\section{Modelling and validation}\label{sec:models}
+\subsection{Validation design and metrics}
+The validation must reproduce the supervisor's information limits at each forecast date. The data are time-ordered and failures are very rare: 0.42\% in train, 0.92\% in Validation 2011 and 0.098\% in the test. Random cross-validation would put future quarters of the same bank into the training set, so the report splits by time (Figure~\ref{fig:timeline}) and also evaluates year by year to measure robustness \citep{schuessler2025}. Train covers forecast quarters 2002Q2--2009Q4, with labels matured before 31/12/2010. 2010 is a gap. Validation covers the forecast quarters of 2011. 2012 is a second gap, and the test starts in 2013Q1, with 78 failed banks, above the assignment's minimum of 50. Four forward folds within train (2008H1, 2008H2, 2009H1, 2009H2) serve the comparison of models and feature sets, tuning and weight selection; each fold learns from labels matured before the part it scores, and the fitting part must contain at least 10 failed banks.
+
+The main metric is non-interpolated average precision (AP)
+\begin{equation}
+\operatorname{AP}=\sum_k (R_k-R_{k-1})P_k,\label{eq:ap}
+\end{equation}
+where $P_k$ and $R_k$ are precision and recall at the $k$-th threshold \citep{sklearnap}. AP is chosen because when failures are rare even a low false-alarm rate produces many alerts, and the precision--recall curve reflects this trade-off directly \citep{saito2015}. Because AP depends on prevalence, the report adds the yearly mean AP (unweighted mean of AP over forecast years with positives) and ROC-AUC. Probability quality is measured by Brier score and log-loss, and operational value by the number of failed banks in the top 1\% and 5\% of scores each quarter. The alert group is drawn from all scorable banks of the quarter, unlabelled ones included. Precision here is the share of alerts matching a recorded failure among all alerts; alerts on unlabelled observations stay in the denominator because they still cost review hours, even though their outcome is not confirmed. Confidence intervals use 1,000 bootstrap draws by CERT, because rows of the same bank are correlated.
+
+\subsection{Grid of models $\times$ feature sets and ensemble experiments}\label{sec:featsets}
+The four forward folds 2008H1--2009H2 allow models and feature sets to be compared without touching 2011 or the test. The grid has six models: the three components of M1 (iRF, logistic, XGBoost) with default parameters, and three comparison models with fixed, untuned configurations (a 300-tree random forest, HistGradientBoosting, LinearSVC). The nine feature sets follow four selection techniques: literature (the seven CAMELS ratios of M0); information layers (30 level features; levels plus dynamics; all 63, adding peer position and state context); a univariate filter (the 20 features with the largest |ROC-AUC -- 0.5|); and embedded selection (L1 logistic; the top 15, 25 and 40 by random-forest importance). In each fold every set is relearned on the fold's fitting part only. The grid uses train only, was run with the locked configuration unchanged, and was not used to change it.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.84\linewidth]{fig12_model_grid.pdf}
+\caption{Mean AP over the four internal folds for 54 model $\times$ feature-set combinations}\label{fig:featsets}
+\papernotes{Unweighted mean AP over folds 2008H1, 2008H2, 2009H1, 2009H2 (16,445, 16,342, 16,151 and 15,833 scored observations). Red boxes: feature sets of the three components in the locked configuration. LinearSVC scores with its decision function, so only AP is reported. Source: \evidence{outputs/model\_grid.csv}, \evidence{report/evidence/fig12\_model\_grid.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{The ten combinations with the highest mean AP on the internal folds, and the three components of M1}\label{tab:featsets}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Model & Feature set & Features & Mean AP & SD & Worst fold AP & Mean Brier\\
+\midrule
+RF & Levels (30) & 30 & 0.444 & 0.167 & 0.214 & 0.0137\\
+RF & Levels + dynamics & 57 & 0.436 & 0.144 & 0.231 & 0.0137\\
+RF & All 63 & 63 & 0.433 & 0.125 & 0.256 & 0.0137\\
+RF & RF top 40 & 40 & 0.433 & 0.143 & 0.227 & 0.0136\\
+RF & RF top 15 & 15 & 0.433 & 0.144 & 0.231 & 0.0135\\
+RF & RF top 25 & 25 & 0.428 & 0.148 & 0.214 & 0.0135\\
+iRF & Levels (30) & 30 & 0.428 & 0.179 & 0.179 & 0.0134\\
+iRF & RF top 40 & 40 & 0.422 & 0.147 & 0.208 & 0.0134\\
+iRF & Levels + dynamics & 57 & 0.422 & 0.162 & 0.190 & 0.0136\\
+\textbf{iRF} & \textbf{RF top 15 (M1)} & 15 & 0.420 & 0.158 & 0.205 & 0.0135\\
+\addlinespace[2pt]
+\textbf{Logistic} & \textbf{L1 (M1)} & 29.5 & 0.335 & 0.210 & 0.039 & 0.0123\\
+\textbf{XGBoost} & \textbf{RF top 40 (M1)} & 40 & 0.235 & 0.259 & 0.007 & 0.0134\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Standard deviation and worst AP over the four folds. The size of the L1 set and of other fold-learned sets is the mean over folds. Source: \evidence{outputs/model\_grid.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Three main results emerge (Figure~\ref{fig:featsets}, Table~\ref{tab:featsets}). (1) The choice of model matters more than the choice of features. The two bagged tree models, random forest and iRF, take all ten top places with mean AP 0.420--0.444, and are the most stable across folds: in the hardest fold (2008H1, whose fitting part has only 39 positives) they still reach 0.16--0.26, whereas logistic and LinearSVC fall to 0.01--0.17. Within each bagged model, differences between feature sets (at most about 0.05) are much smaller than the fold-to-fold standard deviation (0.13--0.18). (2) For linear models the feature set matters more: logistic reaches 0.380 with the RF top 15, 0.335 with the L1 set of the locked configuration and 0.296 with all 63 features. (3) XGBoost produces constant scores in both 2008 folds for every feature set, so its AP equals the fold prevalence exactly (0.0067 and 0.0151). The fitting parts of these folds have only 39 and 49 positives; at this prevalence the total log-loss hessian is roughly the number of positives, about 31 and 39 with subsample 0.8, below the 2 $\times$ \texttt{min\_child\_weight} = 40 needed to split a node. HistGradientBoosting does not hit this limit but is also weak in 2008H1 (0.06--0.18).
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Ensemble experiments on the out-of-fold forecasts of 2009H1 and 2009H2}\label{tab:ensemble}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.33\linewidth}L{.33\linewidth}L{.14\linewidth}r@{}}
+\toprule
+Technique & Members, weights & Weights learned on & AP\\
+\midrule
+Single: iRF (RF top 15) & -- & -- & 0.407\\
+Single: logistic (L1) & -- & -- & 0.482\\
+Single: XGBoost (RF top 40) & -- & -- & 0.405\\
+Best single model of the grid & logistic, RF top 40 & -- & 0.514\\
+Equal average & 3 components of M1 & not learned & 0.484\\
+Rank average & 3 components of M1 & not learned & 0.473\\
+Logistic stacking & 3 components of M1 & other half & 0.400\\
+Caruana, cross-fitted & 3 components of M1 & other half & 0.495\\
+\textbf{Caruana (M1)} & iRF 0.26 / logistic 0.58 / XGBoost 0.16 & same data & \textbf{0.494}\\
+Caruana on the 8 best grid models & RF levels 0.56 / logistic RF top 25 0.28 / logistic RF top 40 0.17 & same data & 0.544\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Pooled AP over the 31,984 observations of the two 2009 folds scored by all three components. ``Other half'': weights or the stacking model learned on one half-year and scored on the other. ``Same data'': selected and scored on the same forecasts, hence optimistic. Source: \evidence{outputs/ensemble\_trials.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\textbf{Ensemble experiments.} Table~\ref{tab:ensemble} compares ways of combining the three locked components on the 2009 out-of-fold forecasts, the same data used to choose M1's weights. Equal averaging (0.484) and rank averaging (0.473) only match the logistic component (0.482), while logistic stacking cross-fitted between the two half-years is worse than every single component (0.400). Caruana's ensemble selection gives the highest AP: 0.494 when selected and scored on the same forecasts, and 0.495 when weights are learned on one half-year and scored on the other, so the result does not come from selecting on the scored data. Rerunning the procedure on the three components reproduces M1's weights 0.26/0.58/0.16 exactly. Still, the locked components are not the best combination in the grid: logistic on the RF top 40 alone reaches 0.514 on the same forecasts, and Caruana over the eight best grid models reaches 0.544 (selected and scored on the same data), with a random forest on the 30 level features and two logistic models on RF-ranked sets.
+
+\textbf{Why M0, M1 and M2.} (1) M0 keeps logistic regression on the seven CAMELS ratios as the literature benchmark (Section~\ref{sec:benchmark}); on the folds it reaches 0.322. (2) M1 combines its three components with Caruana selection, the technique with the highest AP in Table~\ref{tab:ensemble}, which holds up under cross-fitting. The grid also shows two weaknesses of the locked components: the logistic model uses the L1 set rather than the better RF-ranked sets, and the random forest, the model with the highest mean AP in the grid, is not in the ensemble. Because the test was scored with the locked configuration and no unused test set remains, the report keeps the configuration and records the gap as a limitation instead of changing it after seeing test results. (3) M2 keeps the same features with tuned parameters and equal weights, as a control for M1's default parameters and Caruana weights.
+
+\subsection{Configuration chosen on development data}
+The whole procedure, from preprocessing and feature selection to parameter estimation, is packaged as a predefined process estimated on train only (Section~\ref{sec:features}). A 64-tree random forest ranks the 63 features by Gini importance; the top 15 feed iRF and the top 40 XGBoost, two numbers fixed in advance and not tuned. L1 logistic with $C=0.1$ keeps 52 features on the full training set. iRF refits the forest over two iterations, each using the previous importances as feature sampling probabilities \citep{basu2018,imodels}; XGBoost keeps missing values and learns their split direction \citep{chen2016}; logistic uses the filled, winsorised and standardised matrix.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Results of the locked configuration on Validation 2011}\label{tab:development}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.36\linewidth}R{.09\linewidth}R{.11\linewidth}R{.11\linewidth}R{.10\linewidth}R{.12\linewidth}@{}}
+\toprule
+Model & AP & ROC-AUC & Brier & Log-loss & \makecell[r]{Caught at 1\%\\(/117)}\\
+\midrule
+M1: iRF 0.26 / logistic 0.58 / XGBoost 0.16 & 0.550 & 0.992 & 0.00571 & 0.0194 & 81\\
+M2: tuned parameters, equal weights (control) & 0.536 & 0.992 & 0.00583 & 0.0199 & 78\\
+\quad iRF component (15 features) & 0.526 & 0.992 & 0.00741 & 0.0253 & 74\\
+\quad Logistic (52 features) & 0.517 & 0.990 & 0.00626 & 0.0224 & 83\\
+\quad XGBoost (40 features) & 0.463 & 0.989 & 0.00634 & 0.0216 & 74\\
+M0: benchmark (CAMELS logit) & 0.278 & 0.975 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{AP, Brier, log-loss on 29,306 labelled observations (269 positives, 117 banks); the 1\% group is drawn from the 29,884 scorable observations of each quarter. All models trained on 2002Q2--2009Q4. Locked configuration: \evidence{config/models.json}; source: \evidence{outputs/validation_metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+M1's Caruana weights \citep{caruana2004} are selected on the 2009 out-of-fold forecasts (Section~\ref{sec:featsets}): at each step the model that raises AP most is added to the ensemble, possibly more than once, and the ensemble with the highest AP along the path is kept. M2 uses parameters tuned on the same four folds (9 iRF, 18 XGBoost and 5 logistic configurations) and equal weights; a tuned configuration replaces the default only if mean AP is higher and Brier and log-loss do not worsen, so iRF keeps its default, logistic takes $C=0.1$ and XGBoost depth 4 (\texttt{min\_child\_weight} 10, \texttt{reg\_lambda} 15).
+
+On 2011, M1 has better AP, Brier and log-loss than each component and than M2 (Table~\ref{tab:development}), although the logistic component puts more failures in the 1\% group. M2 changes parameters and weights at once, so their separate effects cannot be told apart. 2011 is used only to check the configuration and to choose alert thresholds (Section~\ref{sec:cost}); the features, parameters, weights and thresholds were then written to \texttt{config/models.json} before the test was scored.
+
+\textbf{Three out-of-sample estimates.} Table~\ref{tab:oob} sets three out-of-sample estimates side by side. Out-of-bag (OOB) scoring rates each training observation with the trees of the feature-selection forest whose bootstrap sample left it out; these trees still learn from other quarters of the same bank, including quarters after the forecast date, so OOB is not time-separated. Internal OOT means the four forward folds within train. Validation 2011 and the 2013--2025Q2 test are both out-of-time and out-of-sample (OOS) relative to the training data. For the same random forest, OOB AP (0.545) is close to its AP on Validation 2011 (0.541), while AP on the forward folds is lower (0.215--0.531); fold 2008H1 learns from only 39 positives and has the lowest AP. For M1, AP goes from 0.494 on the 2009 out-of-fold forecasts and 0.550 on 2011 to 0.296 on the test, while prevalence falls from 2.1\% in the 2009 folds and 0.92\% in 2011 to 0.098\%.
+
+\subsection{Benchmark model and Spark MLlib}\label{sec:benchmark}
+The benchmark M0 is logistic regression on seven CAMELS-based ratios: equity/assets (C), non-performing loans/loans and reserves/loans (A), four-quarter ROA (E), loans/deposits and other borrowings/assets (L), and size. Logit on CAMELS-type ratios is widely used for US bank failure prediction: Cole and White (2011) \citep{colewhite2011} use logit with capital, non-performing loans, ROA, securities and brokered deposits for the 2009 failures; Jing and Fang (2018) \citep{jingfang2018} compare logit with data-mining models on CAMELS variables; Petropoulos et al. (2020) \citep{petropoulos2020} include logistic regression among six techniques. The CAMELS benchmark is therefore the reference for judging the added value of more complex models on each predictive and operational criterion. It is trained on the same train 2002Q2--2009Q4 and scored with the same preprocessing (0.5\%/99.5\% percentile caps, median filling and standardisation, all learned on train). The Spark MLlib demo fits the same model with \texttt{Pipeline}(VectorAssembler, StandardScaler, LogisticRegression) and regParam 0.01, plus a GBTClassifier with 50 trees of depth 4. Configurations were fixed before evaluation, without tuning.
+
+The two logistic models differ by 0.0001 AP on validation, so MLlib reproduces the scikit-learn model (Table~\ref{tab:mllib}). GBT beats logistic on 2011 but not on the test, a small example of a configuration that does well in one validation year not carrying over to later periods. The demo is not used for model selection.
+
+\subsection{Single evaluation on the test}
+The locked configuration is evaluated once on the test. Forecast inputs stop at the 31/3/2025 report, labels are followed to 30/6/2026, and every KNN donor belongs to train with a date before the forecast date. Only observations scored by all three components are evaluated. Table~\ref{tab:oot} and Figure~\ref{fig:oot} report the results.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Results on the 2013Q1--2025Q2 test (single evaluation, 262,624 labelled observations, 78 failures)}\label{tab:oot}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Model & AP & \makecell[r]{Yearly\\AP} & ROC-AUC & Brier & \makecell[r]{Mean p\\(\%)} & \makecell[r]{Caught at 1\%\\(/78)} & \makecell[r]{Caught at 5\%\\(/78)}\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Panel A. Full period}}\\
+M1 (main) & 0.2957 & 0.2864 & 0.927 & 0.000840 & 0.103 & 64 & 69\\
+\quad iRF component & 0.2202 & 0.2548 & 0.918 & 0.001035 & 0.323 & 65 & 68\\
+\quad Logistic component & 0.2413 & 0.2668 & 0.931 & 0.000898 & 0.025 & 63 & 69\\
+\quad XGBoost component & 0.2710 & 0.2917 & 0.944 & 0.000906 & 0.023 & 65 & 69\\
+M2: equal weights (control) & 0.2882 & 0.2845 & 0.929 & 0.000844 & 0.122 & 64 & 68\\
+M0: benchmark (CAMELS logit) & 0.1806 & 0.2263 & 0.920 & 0.000898 & 0.311 & 50 & 64\\
+\multicolumn{8}{@{}l}{\textit{Panel B. M1 by sub-period}}\\
+2013--2019 (67 failures) & 0.3258 & 0.3044 & 0.967 & 0.001086 & 0.106 & 61 & 64\\
+2020--2025Q2 (14 failures) & 0.1569 & 0.2613 & 0.732 & 0.000438 & 0.098 & 6 & 8\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Prevalence 0.098\% (2013--2019: 0.129\%; 2020--2025Q2: 0.046\%). The 1\%/5\% groups are drawn per quarter from 270,399 scorable observations, unlabelled ones included. A bank can appear in both sub-periods, so 67 + 14 > 78. M0 is rescored on the same scoring set with its fixed configuration (AP matches the original run). Source: \evidence{outputs/test\_summary.csv}, \evidence{outputs/benchmark/metrics.csv}, \evidence{outputs/benchmark/m0\_operational.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Over the full test period, M1 reaches an AP of 0.296, 302 times the failure rate and 0.115 above the M0 benchmark. With the same 2,680 alerts at the 1\% budget (about 54 banks per quarter over 50 quarters), M0 identifies 50/78 failures with 5.1\% precision and M1 64/78 with 6.7\% precision; at the 5\% budget the two models catch 64 and 69. M1 does not win every metric: the XGBoost component has a higher ROC-AUC, and both XGBoost and iRF put one more failure in the 1\% group. M1's advantage is the highest pooled AP together with the best Brier and log-loss. AP falls from 0.550 on validation to 0.296 on the test while prevalence falls almost tenfold; since AP depends on prevalence, this drop must be read with the other ranking metrics: relative to random ranking, M1's AP is about 60 times higher on validation and about 300 times higher on the test. Prevalence also changes within the test, so Section~\ref{sec:temporal} separates two sub-periods.
+
+M1's mean probability is 0.103\%, close to the 0.098\% failure rate over the test period (calibration-in-the-large). By probability band, calibration is uneven (Appendix, Figure~\ref{fig:calibration}): in the 0.5--5\% band the observed failure rate is only about a third of the forecast, while in the band above 10\% the model underestimates risk (mean forecast 15.4\%, observed 31.6\%). A logistic regression of labels on the logit of scores gives an intercept of 0.45 and a slope of 1.13 (ideal 0 and 1), and the Brier skill score against a constant equal to the training failure rate is 0.15. In 2020--2025Q2, when failures are much rarer, the mean probability is about twice the actual rate. M1's probabilities are therefore usable for comparison and ranking, but band-level deviations should be kept in mind when they enter a cost function.
+
+\subsection{Robustness over time}\label{sec:temporal}
+The main result is the full test period. The sub-periods 2013--2019 and 2020--2025Q2 are a secondary analysis with the same model, preprocessing and quarterly alert budget. The split follows two studies of US bank failures: Wu and Cole (2024) \citep{wucole2024} evaluate one model on several out-of-sample windows (2006--2019 and 2009--2011) by the share of failed banks in the riskiest 5\%; Gunonu et al. (2026) \citep{gunonu2026} use a long out-of-time period to check stability across economic conditions and note the uneven distribution of failures across periods. Table~\ref{tab:temporal} reports AP with the failure rate, since AP depends on it, and bootstrap confidence intervals by CERT, since the later period has only 14 failures.
+
+After 2020, AP falls from 0.326 [95\% CI: 0.233; 0.434] to 0.157, and both discrimination and the share of failed banks in the alert list fall: ROC-AUC from 0.967 to 0.732, and failures in the 1\% group from 61/67 to 6/14. AP divided by the failure rate rises, showing that this ratio does not fully reflect performance under a limited alert budget. With only 14 failures in the later period, the AP estimate is highly uncertain (CI 0.016--0.377) and the observed change must be read with caution. In both periods, identified failures enter the 1\% group about 8--9 months before failure. This divergence raises two questions: how long the alert list should be once costs are counted (Section~\ref{sec:cost}), and which signals the model relies on such that it misses recent failures (Section~\ref{sec:xai}).
+
+\subsection{Cost-based alert thresholds}\label{sec:cost}
+To turn risk scores into decisions, the alert threshold must balance the cost of reviewing alerts against the losses from missed failures, with both sides estimated from data where possible. Every alert, right or wrong, costs review hours \citep{elkan2001}. On the miss side, COST in the Failures table (the FDIC's estimated loss per failure) is used as a proxy for severity; the data do not show which part could have been avoided by an early warning. For threshold $t$, the loss is
+\begin{equation}
+L(t)=r\,\big[h\,N_{\text{new}}(t)+\rho\,h\,N_{\text{repeat}}(t)\big]+\alpha\sum_{e}\mathrm{COST}_e\,\mathbf{1}\{e\ \text{missed}\},\label{eq:loss}
+\end{equation}
+where $N_{\text{new}}$ is the number of new review files, $N_{\text{repeat}}$ the number of repeat reviews of banks alerted in the previous quarter, $r=110$ USD/hour, $h$ the hours of a first review and $\rho$ the repeat-review fraction. A failure counts as caught in time only if an alert comes at least 90 days before failure, and each missed failure counts once; this measures the timeliness of warnings, not the success of intervention. The USD 110 rate is the OCC's 2012 special examination fee \citep{occ2011}. First-review hours of 4 or 12 come from interviews with 32 FDIC staff \citep{oig2019}. The parameter $\alpha$ is the share of losses avoidable through warnings. Because $\alpha$ cannot be estimated from the data, a threshold is chosen for each value on the grid $\alpha\in\{0;\ 10^{-5};\ 10^{-4};\ 10^{-3};\ 10^{-2}\}$, plus reference values 0.133 and 0.371 from the early-closure simulation of Cole and White (2017) \citep{colewhite2017}. The threshold minimises \eqref{eq:loss} over a grid of 401 thresholds on 2011, taking the higher threshold in case of ties, and is then applied unchanged to the test \citep{lang2018}. COST comes from the data downloaded on 06/11/2026, so this weight is retrospective: the FDIC may have revised loss estimates after the failure date.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Thresholds chosen on Validation 2011 and test results, $h=4$ hours, $\rho=0.5$}\label{tab:cost}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Validation 2011} & \multicolumn{4}{c}{Test 2013--2025Q2}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-8}
+$\alpha$ & Threshold & Alerts & \makecell[r]{Caught in\\time (/117)} & Alerts & \makecell[r]{Caught in\\time (/78)} & \makecell[r]{Review cost\\(USD th.)} & \makecell[r]{Missed COST\\(USD bn)}\\
+\midrule
+0 and $10^{-5}$ & no alerts & 0 & 0 & 0 & 0 & 0 & 38.68\\
+$10^{-4}$ & 0.176 & 539 & 79 & 66 & 11 & 22.2 & 37.64\\
+$10^{-3}$ & 0.063 & 1,021 & 94 & 902 & 44 & 249.3 & 36.38\\
+$10^{-2}$; 0.133; 0.371 & 0.047 & 1,138 & 95 & 1,295 & 48 & 350.2 & 36.22\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{2011 has 117 failures, 95 of which have observations early enough to meet the 90-day condition; the test has 78 and 66. At $\alpha=10^{-3}$, the 902 test alerts are 231 new files and 671 repeat reviews, 2,266 hours in total, peaking at 460 hours in one quarter. For $\alpha\geq 10^{-2}$ every failure caught on 2011 is already caught at 0.047, so larger $\alpha$ give the same threshold. Source: \evidence{outputs/cost/}; code: \evidence{src/cost.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The threshold depends mainly on $\alpha$ (Table~\ref{tab:cost}, Figure~\ref{fig:cost}). If warnings avoid no loss ($\alpha=0$), the optimum is to issue no alerts. At $\alpha=10^{-3}$, the 0.063 threshold catches 44/78 test failures in time at a review cost of about USD 0.25 million, but missed COST remains USD 36.4 billion; SVB and First Republic in 2023, not ranked high by M1, account for about 94\% of it. Test alerts include unlabelled observations, since they still cost review hours. The row-level penalty $\mathrm{FP}+k\times\mathrm{FN}$ is kept as a control: the 2011 threshold is 0.102 for $k=10$ and 0.037 for $k=50$ and 100, close to the Bayes threshold $1/(1+k)$. A sensitivity branch adds in-depth examination hours for 1--10\% of new files, at the 335--1,820 hours found by an FDIC audit \citep{oig2012} (\evidence{outputs/cost/m1_cost_scenarios.csv}). The parameters $\alpha$, $\rho$ and the escalation rate cannot be estimated from the bank panel, so the table is a set of alert policies under each cost assumption \citep{sarlin2013,provost2001}, not an operating threshold. The report uses $\alpha=10^{-3}$ as the reference scenario (902 alerts, 44/78 failures in time), and the other values as sensitivity analysis.
+
+\subsection{Model explanation}\label{sec:xai}
+The performance gap before and after 2020 raises the question of which financial signals M1 relies on. This section analyses the model at sample and bank level with three techniques run on the locked models, without refitting. Before explaining, the scores of the three components are rebuilt and must match the saved scores to $10^{-12}$.
+
+SHAP decomposes a row's score into additive contributions of each feature relative to a baseline \citep{lundberg2017}. For iRF, the report computes exact Tree SHAP \citep{lundberg2018}, checked against brute-force Shapley values on a test tree; for XGBoost it uses the library's Tree SHAP \citep{chen2016}; for logistic, a contribution is the coefficient times the standardised value. The log-odds contributions of the last two are rescaled row by row to sum to the probability difference, so this is an additive decomposition on the probability scale rather than exact Shapley values of the probability function. A feature's contribution to M1 is the weighted sum over the three components, and all contributions plus the baseline match M1's score within $10^{-8}$. This use of global and local SHAP follows de Moraes Souza et al. (2024) \citep{souza2024} and Suss and Treitel (2019) \citep{suss2019}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.82\linewidth]{fig8_shap_global.pdf}
+\caption{Mean absolute additive contribution to the M1 score (probability scale), ten largest features}\label{fig:shapglobal}
+\papernotes{Each bar adds the mean absolute contribution of each component (weighted); when components disagree in sign this sum can exceed the magnitude of M1's own contribution, which is the number used in the text. The right-hand label is the direction: the sign of the rank correlation between a feature's value and its contribution. Units are percentage points of probability. Source: \evidence{outputs/xai/m1_shap_global.csv}.}
+\end{figure}
+
+Four features account for most of the contribution (Figure~\ref{fig:shapglobal}): Tier 1 capital to average assets (1.39 percentage points), equity to total assets (0.83), problem assets to assets (0.62) and the state non-performing loan rate (0.51). Low capital and high problem assets raise the score, consistent with the C and A groups of CAMELS and with Cleary and Hebb (2016) \citep{clearyhebb2016}, where capital and loan quality are the two most important variables. Despite its weight of only 0.26, iRF contributes most because its probabilities are more spread out than those of the other two.
+
+Local explanations for three failures in Figure~\ref{fig:shapcases} (Appendix) illustrate two cases. Almena State Bank (failed 10/2020) scores 25.4\% at the 30/6/2020 forecast, mainly because problem assets reach 16.1\% of assets and Tier 1 capital is only 5.1\%. Silicon Valley Bank, at its last forecast before failure, scores only 0.01\%, below the 0.18\% baseline: problem assets are near zero and Tier 1 capital is 7.9\%, while the feature set contains neither the uninsured-deposit share nor unrealised securities losses.
+
+Partial dependence \citep{sklearnpdp} shows the score rising as Tier 1 capital falls, from about 0.07\% above 13\% to 0.11\% at 7\%, and when ROA turns negative (Figure~\ref{fig:pdp}, Appendix); the curves describe model behaviour, not causal effects.
+
+Figure~\ref{fig:caughtmissed} (Appendix) compares mean contributions between the 179 positive observations in the 1\% group (64 banks) and the 78 outside it (30 banks). In the caught group, low Tier 1 capital, low equity and problem assets raise the score by 6.5, 3.7 and 2.9 percentage points on average; in the missed group only by 1.3, 0.9 and 0.2: the missed failures had not yet deteriorated on the very indicators the model relies on.
+
+\subsection{Post-evaluation diagnostics}\label{sec:posthoc}
+The analyses in this section were designed after seeing the test results. They explain the results but are not a second independent evaluation.
+
+All 257 labelled positives are scored, and each feature is at most 2.2\% missing before filling, so data coverage does not explain the post-2020 decline. Three plausible explanations, not causally tested and not separable: (1) 7 of the 14 failures in this period follow mechanisms absent from train, including three deposit runs in 2023 and fraud cases; (2) book equity \texttt{eq\_assets} includes unrealised losses on available-for-sale securities (AOCI) and fell sharply in 2022 (median from 10.5--11.3\% to 9.1--9.4\%) while regulatory Tier 1 capital barely moved, and among non-matching alerts in the 1\% group the share of banks with \texttt{eq\_assets} below 7.5\% but Tier 1 capital of at least 8\% rises from 0--1\% (2013--2019) to 37--79\% (2022--2025); (3) absolute-level features encode the interest-rate regime, for example the PSI of funding cost between train and 2013--2019 is 6.12 (Figure~\ref{fig:drift}). Appendix~\ref{app:posthoc} tests two ways of updating the model as an exploratory analysis.
+
+\subsection{Model choice by purpose}
+Research and operational goals can lead to different choices (Table~\ref{tab:purpose}). M1 is the main model because it has the highest pooled AP and the lowest Brier score; if the only goal is the number of failures caught at a fixed budget, the XGBoost and iRF components catch 65/78 against M1's 64/78 in the test 1\% group. M0 suits uses that need readable coefficients and execution on Spark.
+
+\section{Conclusion}\label{sec:conclusion}
+\textbf{Q1.} The current volume of quarterly report data is within one machine's capacity: quarterly Parquet Zstd takes 514 MB, the main file about 1.1 GB in memory, and the real test-period pipeline runs in about 4 seconds. Polars is about 10 times faster than pandas, mostly thanks to lazy query optimisation; local Spark gives the same results but is slower. Distributed infrastructure becomes worth considering when data exceed one machine's memory or many refits must run in parallel.
+
+\textbf{Q2.} The main difficulty of a long panel is that definitions and recording practices change over time: year-to-date income, the duplicated 1985 quarter, invalid negative balances, the 2001 form change and definition breaks in 2009 and 2020. The pipeline handles them with rules based on FDIC/FFIEC documentation, a one-quarter lag, exit classification and preprocessing learned on train; the record-edit gate and the truncation check find no leakage, within the limits of a point-in-time approximation on revised data.
+
+\textbf{Q3.} On 2013Q1--2025Q2, M1 reaches an AP of 0.296 against 0.181 for the CAMELS benchmark and puts 64/78 failed banks in the quarterly 1\% group (M0: 50/78 with the same number of alerts), with a median lead of about nine months. The model catches banks with gradually weakening capital and rising problem assets well, but ranks the 2023 deposit runs and fraud cases low.
+
+\textbf{Limitations.} Review cost is a proxy and the avoidable share of losses is not estimated; M1's probabilities deviate by band; observations of banks merging within the horizon are unlabelled, without a sensitivity test for labelling them 0; and the internal grid shows that the locked components are not the best combination, but the configuration was kept because the test had been scored.
+
+\textbf{Implications for Vietnam.} (i) The State Bank of Vietnam should keep the version history and receipt date of every report, rather than assume a reporting lag. (ii) Because official failures are very rare and weak banks are usually resolved through mergers or special control, labels should be a ladder of supervisory events, and domestic accounting and loan classification rules should be mapped before features are built. (iii) Distribution drift should be monitored, with separate high-frequency liquidity surveillance.
+
+\clearpage
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\startappendix
+\section{Annual refits (H1) and percentile funding cost (H2)}\label{app:posthoc}
+This appendix simulates two ways of updating the model over time. It is an exploratory analysis designed after seeing M1's test results, so it is not confirmatory evidence of performance; the main result remains M1's single evaluation in Section~\ref{sec:models}. The question is whether updating the model or handling distribution drift can repair the post-2020 decline.
+
+\paragraph{H1: annual refit (walk-forward)} For each year $Y$ from 2013 to 2025, the M1 recipe is refitted on all labels matured before 31/12/$(Y-1)$, with the first forecast quarter still 2002Q2. Preprocessing, feature selection and the three models are relearned on that year's training data; M1's default parameters and weights 0.26/0.58/0.16 are kept. Table~\ref{tab:wf} compares H1 with M1 on the same rows.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{H1 (walk-forward) against M1 on 2013Q1--2025Q2}\label{tab:wf}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Period & Model & AP [95\% CI] & \makecell[r]{AP/\\prevalence} & ROC-AUC & \makecell[r]{Caught at\\1\% / 5\%} & \makecell[r]{Median\\lead (days)}\\
+\midrule
+2013Q1--2025Q2 & M1 & 0.296 [0.207; 0.394] & 302 & 0.927 & 64 / 69 & 277\\
+ & H1 (walk-forward) & 0.343 [0.254; 0.454] & 351 & 0.930 & 68 / 68 & 289\\
+2013--2019 & M1 & 0.326 [0.233; 0.434] & 252 & 0.967 & 61 / 64 & 263\\
+ & H1 (walk-forward) & 0.396 [0.297; 0.513] & 306 & 0.969 & 64 / 64 & 286\\
+2020--2025Q2 & M1 & 0.157 [0.016; 0.377] & 340 & 0.732 & 6 / 8 & 256\\
+ & H1 (walk-forward) & 0.133 [0.023; 0.352] & 288 & 0.742 & 7 / 7 & 209\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{AP difference H1 minus M1 by CERT-paired bootstrap: full period +0.047 [0.004; 0.091]; 2013--2019 +0.071 [0.024; 0.119]; 2020--2025Q2 $-0.024$ [$-0.074$; 0.029]. H1's mean probability is 0.094\% against a prevalence of 0.098\%. Source: \evidence{outputs/temporal/refit_temporal.csv}, \evidence{outputs/refit_bootstrap.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The AP gain from annual refits appears mainly in 2013--2019. For the post-2020 period there is no evidence that H1 improves AP over M1: the confidence interval of the difference contains 0, and half of the failures remain outside the 1\% group. The comparison changes the amount of training data and the reselection of features at once, so their effects cannot be separated.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.5\linewidth]{fig6_calibration.pdf}
+\caption{Probability calibration on the test}\label{fig:calibration}
+\papernotes{Each point is a fixed probability band (0; 0.05\%; 0.1\%; 0.2\%; 0.5\%; 1\%; 2\%; 5\%; 10\%; 100\%], plotting the observed failure rate against the mean probability in the band; the dotted line is perfect calibration; log scale on both axes. Source: \evidence{report/evidence/fig6_reliability.csv}.}
+\end{figure}
+
+\paragraph{H2: percentile funding cost} The funding-cost feature drifts strongly with the interest-rate regime (Figure~\ref{fig:drift}). A rule using development data only (train 2002Q2--2009Q4 and Validation 2011) selects features to convert to percentiles: PSI between train and 2011 above 0.25, and the percentile separating failed banks better than the raw level (larger $|\mathrm{AUC}-0.5|$). The rule selects exactly one feature: funding cost (PSI 2.61; AUC from 0.753 to 0.826). H2 keeps every setting of H1 and only replaces funding cost and its EWMA with within-quarter percentiles among eligible banks; the EWMA is computed from past quarters' percentiles.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{H2 against H1 and M1 on 2013Q1--2025Q2}\label{tab:posthoc}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Model & AP & ROC-AUC & AP difference [95\% CI]\\
+\midrule
+M1 & 0.2957 & 0.927 & --\\
+H1: annual refit & 0.3430 & 0.930 & +0.047 [0.004; 0.091] vs M1\\
+H2: H1 + percentile funding cost & 0.3442 & 0.927 & +0.001 [$-0.015$; 0.015] vs H1\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{CERT-paired bootstrap confidence intervals, 1,000 draws, seed 42. Source: \evidence{outputs/refit_metrics.csv}, \evidence{outputs/refit_bootstrap.csv}, \evidence{outputs/percentile_rule.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+The AP difference between H2 and H1 is small and its confidence interval contains both negative and positive values. With no clear predictive gain from the extra transformation, H1 is preferred as the simpler option within this experiment.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.9\linewidth]{figA1_drift.pdf}
+\caption{Distribution drift of the ten most drifting features}\label{fig:drift}
+\papernotes{PSI between train 2002Q2--2009Q4 and each test sub-period, binned by training deciles plus a missing bin; the dotted line marks 0.25. Source: \evidence{outputs/drift.csv}.}
+\end{figure}
+
+\section{Leakage safeguards and limitations}\label{app:process}
+Table~\ref{tab:process} lists, for each pipeline step, the leakage or bias risks and how the pipeline handles them, so the reader can judge how far each result can be trusted.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Risks by step and their treatment}\label{tab:process}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.17\linewidth}L{.40\linewidth}L{.39\linewidth}@{}}
+\toprule
+Step & Risk & Treatment and effect\\
+\midrule
+Acquisition & The API returns current values only, not original filings & A limitation for every result; the one-quarter lag does not fix it\\
+Cleaning & Duplicated 1985 quarters; YTD breaks within the year; invalid negative balances; FDIC ratios returning 0 for empty denominators & Rules based on FDIC/FFIEC documentation (Table~\ref{tab:quality}); all ratios computed in-house\\
+Labels and population & A disappearing bank has not necessarily failed; class NC is uninsured & Exit classification (Table~\ref{tab:exits}); observations without a confirmed outcome are unlabelled and only ranked\\
+Training period & Form 041 replaced the old forms in 2001 & Every data-learned rule uses the same forecast quarters 2002Q2--2009Q4\\
+Panel preprocessing & The cost/income cap and KNN donors could carry future information & Learned on training rows; donors are training rows dated before the forecast date (gate 4)\\
+Feature origin & Leakage if features are chosen from studies using test-period data & Features graded A/B/C; no reliance on studies overlapping the test; uninsured-deposit share removed\\
+Configuration choice & Repeated selection on the same set gives optimistic results \citep{cawley2010} & Features, parameters and weights chosen on forward folds within train; 2011 only checks the configuration and sets thresholds\\
+Probability calibration & Post-fit calibration could learn from scored data & Not used; M1 is well calibrated in the large but deviates by band (Section~\ref{sec:models})\\
+Test scoring & Looking at test results and then changing the model & Configuration and thresholds written to \texttt{config/models.json} before scoring (gate 5); results recorded as reference digests (gate 10)\\
+Benchmarks & Intermediate results reused between runs & Spark warmed up before measuring, with a new query plan per run\\
+Explanation & SHAP and PDP run on test observations & The main model is not refitted and nothing is selected from the results; SHAP sample enriched with positives; H1/H2 are exploratory\\
+\bottomrule
+\end{tabular}
+\end{threeparttable}
+\end{table}
+
+\section{The three components of the M1 ensemble}\label{app:config}
+\begin{table}[H]
+\centering
+\begin{threeparttable}
+\caption{The three components of the M1 ensemble}\label{tab:config}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.14\linewidth}L{.40\linewidth}L{.40\linewidth}@{}}
+\toprule
+Component & Features & Parameters\\
+\midrule
+iRF (0.26) & Top 15 by Gini importance of a 64-tree random forest & 150 trees, depth 8, leaf $\ge$ 20, 2 iterations, seed 42 \citep{imodels,basu2018}\\
+Logistic (0.58) & 52 features with non-zero coefficients in a separate L1 logistic used for selection ($C=0.1$) & Forecasting logistic: $C=1$, standardised, no class weights\\
+XGBoost (0.16) & Top 40 by the same random forest & 300 trees, depth 3, learning rate 0.05, \texttt{min\_child\_weight} 20, \texttt{reg\_lambda} 10, keeps NaN \citep{chen2016}\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{All three components are trained on 2002Q2--2009Q4 (264,632 rows). The 15 iRF features: Tier 1 capital/average assets; equity/assets with its EWMA, peer percentile and four-quarter change; problem assets/assets with four-quarter change and volatility; non-performing loans/loans with four-quarter change and volatility; ROA and its four-quarter change; the state non-performing loan rate; and construction and development loans/assets. M2 uses the same features with tuned parameters: logistic $C=0.1$; XGBoost depth 4, \texttt{min\_child\_weight} 10, \texttt{reg\_lambda} 15; iRF default. Weights learned by ensemble selection on 31,984 out-of-fold rows of 2009H1/H2. Locked configuration: \evidence{config/models.json}; code: \evidence{src/models.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\section{Data profiles before and after cleaning}\label{app:profiles}
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Missing share (\%) by reporting period of the fields used by the panel}\label{tab:missing_period}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Field & 1984--1993 & 1994--2001 & 2002--2009 & 2010--2012 & 2013--2026\\
+\midrule
+ASSET & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+EQ & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+LIAB & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+DEP & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+LNLSGR & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+LNLSNET & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+NCLNLS & 0.38 & 0.00 & 0.00 & 0.00 & 0.00\\
+LNATRES & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+ORE & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+CHBAL & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+SC & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+OTHBOR & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+BRO & 2.15 & 0.28 & 0.21 & 0.22 & 0.31\\
+FREPP & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+INTAN & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+RBC1AAJ & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+NETINC & 0.30 & 0.28 & 0.21 & 0.22 & 0.31\\
+INTINC & 0.30 & 0.28 & 0.21 & 0.22 & 0.31\\
+EINTEXP & 0.57 & 0.28 & 0.21 & 0.22 & 0.31\\
+NONII & 0.30 & 0.28 & 0.21 & 0.22 & 0.31\\
+NONIX & 0.30 & 0.28 & 0.21 & 0.22 & 0.31\\
+ELNATR & 6.19 & 0.28 & 0.21 & 0.22 & 0.31\\
+ERNAST & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+NOIJQ & 0.30 & 0.28 & 0.21 & 0.22 & 0.31\\
+EQUPGR & 0.22 & 0.28 & 0.21 & 0.22 & 0.31\\
+LNRECONS & 0.22 & 0.28 & 0.17 & 0.00 & 0.00\\
+LNRENRES & 0.22 & 0.28 & 0.17 & 0.00 & 0.00\\
+LNCI & 0.00 & 0.00 & 0.00 & 0.00 & 0.00\\
+LNCON & 0.19 & 0.28 & 0.21 & 0.22 & 0.31\\
+DEPUNINS & 2.85 & 0.00 & 0.00 & 0.00 & 0.00\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{30 of the 50 fields the panel uses; the others are identifiers and descriptors. Share of missing rows over all reports of the period. Source: \evidence{outputs/quality/missing_by_period.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Main fields before and after cleaning, reports 2001Q1--2025Q1}\label{tab:field_ba}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{Before} & \multicolumn{4}{c}{After}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Field & Missing (\%) & Negative & Median & Max & Missing (\%) & Negative & Median & Max\\
+\midrule
+ASSET & 0.00 & 0 & 156,034 & 3,643,099,000 & 0.00 & 0 & 156,034 & 3,643,099,000\\
+EQ & 0.25 & 383 & 16,523 & 317,802,000 & 0.25 & 383 & 16,523 & 317,802,000\\
+LNLSGR & 0.00 & 0 & 97,948 & 1,367,948,000 & 0.00 & 0 & 97,948 & 1,367,948,000\\
+NCLNLS & 0.00 & 0 & 677 & 65,914,905 & 0.00 & 0 & 677 & 65,914,905\\
+LNATRES & 0.25 & 4 & 1,251 & 32,071,000 & 0.25 & 4 & 1,251 & 32,071,000\\
+ORE & 0.25 & 113 & 40.00 & 5,794,000 & 0.25 & 0 & 40.00 & 5,794,000\\
+CHBAL & 0.00 & 2 & 8,537 & 760,259,000 & 0.00 & 0 & 8,537 & 760,259,000\\
+SC & 0.00 & 11 & 27,695 & 941,778,000 & 0.00 & 0 & 27,695 & 941,778,000\\
+INTAN & 0.25 & 10 & 0.00 & 79,167,395 & 0.25 & 0 & 0.00 & 79,167,395\\
+OTHBOR & 0.00 & 0 & 2,000 & 253,149,000 & 0.00 & 0 & 2,000 & 253,149,000\\
+RBC1AAJ & 0.00 & 173 & 9.93 & 21,370 & 0.00 & 173 & 9.93 & 100\\
+NETINC (quarterly) & 0.25 & 62,751 & 709 & 52,502,000 & 0.25 & 72,091 & 325 & 16,678,000\\
+INTINC (quarterly) & 0.25 & 11 & 4,154 & 169,911,000 & 0.72 & 189 & 1,873 & 43,688,000\\
+EINTEXP (quarterly) & 0.25 & 31 & 926 & 74,797,000 & 0.72 & 193 & 421 & 19,553,000\\
+NONIX (quarterly) & 0.25 & 91 & 2,511 & 83,084,000 & 0.72 & 363 & 1,132 & 22,381,000\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{USD thousands, except RBC1AAJ in \%. ``Quarterly'': YTD fields after conversion to quarterly amounts; missing quarters rise slightly because quarters with a YTD break are left missing, and negatives rise because a loss within one quarter is a genuine value. Negative ORE, CHBAL, SC, INTAN are floored at 0; RBC1AAJ is capped at 100. Source: \evidence{outputs/quality/field_before_after.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Main features on train before and after extreme-value caps}\label{tab:feature_ba}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Feature & Missing (\%) & P1 & Median & P99 & Min & Max & \makecell[r]{Lower\\cap} & \makecell[r]{Upper\\cap} & \makecell[r]{Clipped\\(\%)}\\
+\midrule
+\texttt{leverage\_ratio} & 0.00 & 5.89 & 9.48 & 59.15 & -10.26 & 100.00 & -- & -- & 0.00\\
+\texttt{eq\_assets} & 0.00 & 5.90 & 9.87 & 54.62 & -8.70 & 100.00 & -- & -- & 0.00\\
+\texttt{npa\_assets} & 0.00 & 0.00 & 0.50 & 7.65 & 0.00 & 51.08 & -- & -- & 0.00\\
+\texttt{noncurrent\_loans} & 0.00 & 0.00 & 0.60 & 9.01 & 0.00 & 100.00 & -- & -- & 0.00\\
+\texttt{roa\_ttm} & 1.27 & -3.85 & 0.93 & 3.41 & -6,154.73 & 363.58 & -5.64 & 5.53 & 1.00\\
+\texttt{noi\_ttm\_assets} & 0.10 & -6.09 & 0.91 & 3.35 & -6,154.73 & 363.58 & -9.94 & 5.32 & 1.00\\
+\texttt{funding\_cost\_ttm\_assets} & 2.61 & 0.39 & 2.01 & 3.94 & -0.16 & 332.71 & -- & 4.17 & 0.50\\
+\texttt{loans\_deposits} & 0.02 & 6.98 & 80.31 & 152.03 & -12.30 & 11,630,805.00 & -- & 221.24 & 0.50\\
+\texttt{reserve\_loans} & 0.00 & 0.00 & 1.22 & 4.75 & 0.00 & 100.00 & -- & 6.09 & 0.50\\
+\texttt{npa\_assets\_chg4} & 1.59 & -2.06 & 0.00 & 4.82 & -21.30 & 39.35 & -2.75 & 6.70 & 1.00\\
+\texttt{eq\_assets\_chg4} & 1.59 & -17.38 & -0.01 & 5.74 & -93.13 & 89.50 & -30.78 & 9.20 & 1.00\\
+\texttt{state\_npl\_stress} & 1.01 & -0.35 & 0.06 & 2.51 & -1.40 & 4.61 & -0.42 & 2.72 & 1.00\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{264,632 training observations 2002Q2--2009Q4; units follow each feature's definition (mostly \%). Caps are the 0.5\% / 99.5\% percentiles learned on train for M1's logistic component; ``--'' means no cap on that side. After this step, missing values of logistic and iRF are filled (LOCF then KNN), so the missing share after treatment is 0; XGBoost keeps missing values. Source: \evidence{outputs/feature_before_after.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Full metrics of all models on Validation 2011 and the test}\label{tab:allmetrics}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Model & AP & \makecell[r]{Yearly\\AP} & ROC-AUC & Brier & Log-loss & \makecell[r]{Mean p\\(\%)} & \makecell[r]{Caught\\1\%} & \makecell[r]{Caught\\5\%} & \makecell[r]{Precision\\1\% (\%)}\\
+\midrule
+\multicolumn{10}{@{}l}{\textit{Validation 2011 (29,306 labelled observations, 117 failures)}}\\
+M1 & 0.550 & 0.550 & 0.992 & 0.00571 & 0.0194 & 0.989 & 81/117 & 117/117 & 48.5\\
+M2 & 0.536 & 0.536 & 0.992 & 0.00583 & 0.0199 & 1.119 & 78/117 & 117/117 & 47.8\\
+iRF component & 0.526 & 0.526 & 0.992 & 0.00741 & 0.0253 & 1.948 & 74/117 & 117/117 & 47.5\\
+Logistic component & 0.517 & 0.517 & 0.990 & 0.00626 & 0.0224 & 0.576 & 83/117 & 117/117 & 50.2\\
+XGBoost component & 0.463 & 0.463 & 0.989 & 0.00634 & 0.0216 & 0.907 & 74/117 & 117/117 & 43.4\\
+M0: logit CAMELS & 0.278 & -- & 0.975 & -- & -- & 1.597 & -- & -- & --\\
+M0 on MLlib & 0.278 & -- & 0.975 & -- & -- & 1.592 & -- & -- & --\\
+GBT on MLlib & 0.280 & -- & 0.984 & -- & -- & 4.325 & -- & -- & --\\
+\addlinespace[2pt]
+\multicolumn{10}{@{}l}{\textit{Test 2013Q1--2025Q2 (262,624 labelled observations, 78 failures)}}\\
+M1 & 0.296 & 0.286 & 0.927 & 0.00084 & 0.0043 & 0.103 & 64/78 & 69/78 & 6.7\\
+M2 & 0.288 & 0.285 & 0.930 & 0.00084 & 0.0044 & 0.122 & 64/78 & 68/78 & 6.7\\
+iRF component & 0.220 & 0.255 & 0.919 & 0.00104 & 0.0056 & 0.323 & 65/78 & 68/78 & 6.8\\
+Logistic component & 0.241 & 0.267 & 0.931 & 0.00090 & 0.0051 & 0.025 & 63/78 & 69/78 & 6.7\\
+XGBoost component & 0.271 & 0.292 & 0.945 & 0.00091 & 0.0048 & 0.023 & 65/78 & 69/78 & 6.8\\
+M0: logit CAMELS & 0.181 & -- & 0.920 & -- & -- & 0.311 & -- & -- & --\\
+M0 on MLlib & 0.181 & -- & 0.920 & -- & -- & 0.309 & -- & -- & --\\
+GBT on MLlib & 0.122 & -- & 0.927 & -- & -- & 2.353 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{The 1\%/5\% groups are drawn per quarter from all scorable observations (unlabelled included); precision is the share of matching alerts among all alerts in the 1\% group. M0 and the MLlib models report ranking metrics and mean probability only. Source: \evidence{outputs/validation_metrics.csv}, \evidence{outputs/test_summary.csv}, \evidence{outputs/benchmark/metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+
+\section{Reproducibility and disclosure of AI assistance}\label{sec:repro}
+The repository contains the notebook \texttt{FDIC\_final\_pipeline.ipynb}, \texttt{README.md}, \texttt{requirements.txt}, this report, the code in \texttt{src/} and the locked configuration in \texttt{config/models.json}. The notebook runs the whole pipeline in the order of the assignment, with gates at each step and a summary at the end; on the first run set \texttt{RUN\_DOWNLOAD = True} to download the data, later runs only verify SHA-256. The full notebook runs in about two and a half hours (Python 3.11, Polars 2.1.0, pandas 2.3.3, PySpark 4.3.0, scikit-learn 1.7.2, XGBoost 3.2.0, imodels 3.0.4; seed 42). Data and fitted models are not in the repository; the reproduction gate compares every run with the digests recorded at the test evaluation of the locked configuration (\texttt{reference/results.json}), so any difference, for example after FDIC revisions of past figures, is flagged.
+
+The download procedure adapts the course starter script \texttt{fdic\_download\_starter.py} (BFT65B, Dr. Nguyễn Tuấn Long): pagination, retries with back-off and per-quarter manifests. Code was written with the assistance of Codex (OpenAI) and Claude (Anthropic); Claude also audited the code, ran checks and drafted text. The author reviewed the methodological decisions. The layout is based on \evidence{pmichaillat/latex-paper} (MIT).
+
+\FloatBarrier
+\section{Additional figures and tables}\label{app:extra}
+The figures and tables below complement the main text; each is referenced in the relevant section.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{The 63 candidate features by group and origin grade}\label{tab:features}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.18\linewidth}L{.47\linewidth}L{.06\linewidth}L{.23\linewidth}@{}}
+\toprule
+Group & Features (examples) & Grade & Source\\
+\midrule
+Traditional financial ratios & eq\_assets, reserve\_loans, roa\_ttm, npa\_assets, securities\_assets, brokered\_assets, log\_assets, cash\_assets, 7 loan groups (15 features) & A & \citep{colewhite2011,colegunther1993}\\
+Asset quality & noncurrent\_loans, ore\_assets & A & \citep{colegunther1993}\\
+Funding, region & funding\_cost\_ttm\_assets, borrowed\_assets, state\_npl\_stress & A$^{*}$ & \citep{colegunther1993}\\
+Other CAMELS ratios & loans\_assets, loans\_deposits, retained\_earnings\_assets, nim, provision, efficiency, noi, leverage\_ratio & B & \citep{clearyhebb2016,jingfang2018}\\
+Changes over time & *\_chg1 (4), *\_chg4 (8) & B & \citep{jingfang2018}\\
+Structure and dynamics & fedfunds\_repo, log\_offices, log\_age, asset and deposit growth, dividends; *\_vol4, *\_d2, *\_ewma; *\_peerpct (5) & C & Domain knowledge\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Total: A = 20, B = 20, C = 23 features. $^{*}$Grade A by concept; the specific measure is constructed by this report. Feature sets of each model: \evidence{config/models.json}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{CAMELS logit benchmark: scikit-learn and Spark MLlib}\label{tab:mllib}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Validation 2011} & \multicolumn{2}{c}{Test 2013--2025Q2} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & AP & ROC-AUC & AP & ROC-AUC & Fit (s)\\
+\midrule
+Logistic, scikit-learn & 0.2783 & 0.9754 & 0.1806 & 0.9198 & --\\
+Logistic, MLlib & 0.2784 & 0.9755 & 0.1808 & 0.9198 & 7.4\\
+GBT, MLlib & 0.2799 & 0.9841 & 0.1224 & 0.9274 & 24.3\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Train 264,632 observations (1,115 positives), validation 29,306, test 262,624 labelled observations. The two logistic models' coefficients agree in sign and almost in value. Source: \evidence{outputs/benchmark/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Classification of banks leaving the panel and their treatment in labels, 1984--2026Q2}\label{tab:exits}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{.27\linewidth}R{.10\linewidth}L{.55\linewidth}@{}}
+\toprule
+Group & CERTs & Role in labels\\
+\midrule
+Failure (RESTYPE = FAILURE) & 2,839 & Positive if the failure date falls in (forecast quarter, forecast quarter + 4 quarters]\\
+Assistance, then stopped reporting & 235 & Not a failure; blocks a positive label if assistance precedes failure\\
+Merger with a successor & 15,869 & Not a failure; observations are negative only if the bank still reports at the end of the horizon\\
+Other closure, unverified & 595 & Censored (unlabelled)\\
+Left the panel, reason unknown & 213 & Censored\\
+Still reporting in 2026Q2 & 4,313 & Unlabelled when the horizon goes beyond 30/6/2026\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Total 24,064 CERTs. The population includes only FDIC-insured bank classes per the report's own BKCLASS (N, NM, SM, SB, SI, SL); foreign bank branches (OI) and 7,834 uninsured NC rows, with no events, are excluded. Source: \evidence{src/panel.py}, \evidence{src/dataset.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Run time of the same transformation chain and result parity}\label{tab:processing}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Engine & Time (s) & $\times$1 (s) & $\times$2 (s) & $\times$4 (s)\\
+\midrule
+Polars lazy (\texttt{scan\_parquet}) & 0.078 & 0.091 & 0.158 & 0.343\\
+pandas & 0.793 & 0.880 & 1.683 & 4.021\\
+PySpark 4.3.0, \texttt{local[*]}, warmed up & 1.485 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Parity: 20/20 compared columns (row and quarterly tables, Polars against pandas and against Spark), maximum absolute difference 0. Column 2 is the main measurement; columns $\times$1/$\times$2/$\times$4 replicate the panel 1, 2 and 4 times (1.68, 3.37, 6.73 million rows) in a separate run. Polars input takes 104, 207 and 415 MB in memory; pandas 194, 388 and 777 MB. Source: \evidence{outputs/processing/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.9\linewidth]{fig1_timeline.pdf}
+\caption{Time-based split design}\label{fig:timeline}
+\papernotes{The x-axis is the year of the forecast date. Hatched cells are the one-year gaps between sets, so that the four-quarter labels of the earlier set mature before the next set starts. The four forward folds within train serve tuning and weight selection; each learns from labels matured before the part it scores. The annual-refit design is in Appendix~\ref{app:posthoc}. Source: \evidence{src/dataset.py}, \evidence{config/models.json}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.85\linewidth]{fig5_oot.pdf}
+\caption{Test ranking: precision--recall curves and AP by year}\label{fig:oot}
+\papernotes{(A) Row-level PR curves of M1 and its three components, 262,624 labelled observations; the dotted horizontal line is the 0.098\% failure rate. (B) M1's AP by forecast year; numbers below the axis are failed banks with positive rows in that year. 2021 has no positive rows. Source: \evidence{outputs/test\_summary.csv}, \evidence{report/evidence/fig5\_annual\_ap.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Robustness of M1 over time on the test}\label{tab:temporal}
+\small\setstretch{1.0}\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Period & Failures & \makecell[r]{Prevalence\\(\%)} & \makecell[r]{AP\\{[95\% CI]}} & \makecell[r]{AP/\\prevalence} & \makecell[r]{ROC-\\AUC} & \makecell[r]{Caught at\\1\% / 5\%} & \makecell[r]{Non-matching\\alerts/quarter} & \makecell[r]{Median\\lead (days)}\\
+\midrule
+\makecell[l]{2013Q1--2025Q2\\(main)} & 78 & 0.098 & \makecell[r]{0.296\\{[0.207; 0.394]}} & 302 & 0.927 & 64 / 69 & 50.0 & 277\\
+2013--2019 & 67 & 0.129 & \makecell[r]{0.326\\{[0.233; 0.434]}} & 252 & 0.967 & 61 / 64 & 53.8 & 263\\
+2020--2025Q2 & 14 & 0.046 & \makecell[r]{0.157\\{[0.016; 0.377]}} & 340 & 0.732 & 6 / 8 & 45.3 & 256\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{CI: bootstrap confidence interval, 1,000 draws by CERT (each bank keeps all its rows), seed 42. Non-matching alerts are counted at the 1\% budget and include confirmed false alarms and alerts on unlabelled observations. Median lead: days from the first forecast quarter in which a bank enters the 1\% group (within the four-quarter horizon) to its failure, over caught failures. Source: \evidence{outputs/temporal/temporal_robustness.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Out-of-sample performance by evaluation scheme: OOB, internal OOT and OOS}\label{tab:oob}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.25\linewidth}L{.30\linewidth}rrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Selection RF} & M1\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-5}
+Scheme & Scored observations & AP & ROC-AUC & AP\\
+\midrule
+OOB & 264,632 training observations 2002Q2--2009Q4 & 0.545 & 0.971 & --\\
+Internal OOT 2008H1 & 16,445 & 0.215 & 0.899 & \multirow{4}{*}{0.494}\\
+Internal OOT 2008H2 & 16,342 & 0.426 & 0.920 & \\
+Internal OOT 2009H1 & 16,151 & 0.531 & 0.958 & \\
+Internal OOT 2009H2 & 15,833 & 0.493 & 0.966 & \\
+OOS/OOT: Validation 2011 & 29,306 & 0.541 & 0.992 & 0.550\\
+OOS/OOT: Test 2013--2025Q2 & 262,624 & -- & -- & 0.296\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Selection RF: 64-tree random forest, depth 6, minimum leaf 15, on all 63 features; refitted on each fold's fitting part, and on the full train for validation. M1's AP in the OOT rows is the pooled AP of the 2009H1 and 2009H2 out-of-fold forecasts (31,984 observations) used to select the weights; M1 has no out-of-fold forecasts for 2008. Prevalence: train 0.42\%, folds 0.67--2.1\%, 2011 0.92\%, test 0.098\%. Source: \evidence{outputs/oob.json}, \evidence{config/models.json}, \evidence{outputs/validation\_metrics.csv}, \evidence{outputs/test\_summary.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.7\linewidth]{fig11_caught_missed.pdf}
+\caption{Mean contribution to the M1 score of positive observations inside and outside the 1\% group, test}\label{fig:caughtmissed}
+\papernotes{The eight features with the largest mean contribution in the caught group; additive contributions on the probability scale, in percentage points. The 1\% group is drawn per quarter from all scorable observations. Source: \evidence{outputs/xai/m1_shap_caught_missed.csv}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig10_pdp.pdf}
+\caption{Partial dependence of the M1 score on four features}\label{fig:pdp}
+\papernotes{Mean M1 score over 3,000 random test rows when one feature is set to the value on the x-axis, others unchanged; grid from the 2nd to the 98th percentile. Ticks below the axis are the feature's deciles. Source: \evidence{outputs/xai/m1_pdp.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Models by purpose, on Validation 2011 and the 2013Q1--2025Q2 test}\label{tab:purpose}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.15\linewidth}L{.14\linewidth}L{.15\linewidth}L{.25\linewidth}L{.25\linewidth}@{}}
+\toprule
+Purpose & Metric & Model & Validation 2011 & Test 2013Q1--2025Q2\\
+\midrule
+Ranking review priorities & Pooled AP; failures at 1\% & M1 (main result) & AP 0.550, highest; 81/117 at 1\% & AP 0.296; 64/78 at 1\%\\
+Probability quality & Brier, log-loss, calibration & M1 & Brier 0.00571 and log-loss 0.0194, best & Brier 0.000840; mean p 1.05 times the failure rate; deviates by band (Section~\ref{sec:models})\\
+Transparency, distributed deployment & Readable coefficients; runs on MLlib & M0: benchmark & AP 0.278 & AP 0.181; MLlib matches scikit-learn\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{The M2 control (equal average of tuned models) does not beat M1 on any metric on Validation 2011 (AP 0.536; Brier 0.00583; log-loss 0.0199). Source: \evidence{outputs/validation_metrics.csv}, \evidence{outputs/test_summary.csv}, \evidence{outputs/benchmark/metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.85\linewidth]{fig9_shap_cases.pdf}
+\caption{Local explanations for three failures}\label{fig:shapcases}
+\papernotes{The five largest contributions and the remainder, in percentage points; red raises the score, blue lowers it; feature values after the equals sign, in each feature's units (Section~\ref{sec:features}). The 0.18\% baseline is M1's score with features at reference values. Source: \evidence{outputs/xai/m1_shap_cases.csv}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig3_processing.pdf}
+\caption{Processing time by engine and data size}\label{fig:processing}
+\papernotes{(A) Median of three runs of the full core transformation chain. (B) Polars and pandas time when the panel is replicated. Source: \evidence{benchmark.csv}, \evidence{scaling.csv} in \evidence{outputs/processing/}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig7_cost.pdf}
+\caption{Cost-based threshold choice on 2011 and results on the test}\label{fig:cost}
+\papernotes{(A) $L(t)$ of M1 on Validation 2011 with $h=4$ hours, $\rho=0.5$, three values of $\alpha$; dots are the chosen thresholds. (B) Alerts and failures caught in time on the test at those thresholds. Source: \evidence{report/evidence/fig7_dev_loss.csv}, \evidence{outputs/cost/m1_cost_scenarios.csv}.}
+\end{figure}
+
+\end{document}

@@ -1,0 +1,11 @@
+{
+  "machine": "macOS-26.3.1-arm64-arm-64bit",
+  "cpus": 10,
+  "polars": "2.1.0",
+  "pandas": "2.3.3",
+  "runs": 3,
+  "failures_rows": 4117,
+  "label_rows_positive": 11115,
+  "immature_labels": "rows with prediction date after 2025-06-30 have incomplete labels (benchmark only)",
+  "generated": "2026-11-26"
+}

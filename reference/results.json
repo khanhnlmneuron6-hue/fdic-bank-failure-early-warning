@@ -1,0 +1,9 @@
+{
+ "note": "Digests written at the first scoring of the locked configuration in config/models.json (the single test pass).",
+ "digests": {
+  "panel": "c79e1182cf0059ff103da038af891e8acb7f4ac86d8a03f7761394cb4130aa8d",
+  "validation": "9e373db664a32a227a7c8a8619901a4d9236e96d10d0e74bc01f9001f785a686",
+  "test": "8338f6cfc9de01b3362799d0d8e57280a96f85e25c4613c5afada88a477e0969",
+  "refit": "95050a74be07275d916a389d7c5eb5e7afb02c13842ceab514d5521a8a2e44ee"
+ }
+}

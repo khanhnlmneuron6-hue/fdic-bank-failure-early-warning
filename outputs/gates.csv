@@ -1,0 +1,11 @@
+check,status,detail
+data complete and resumable,PASS,"170/170 quarters, 1,682,616 rows = API totals, SHA-256 match, resume/tamper test passes"
+no look-ahead (later report edited),PASS,CERT 14: asset growth 36.7 -> 173.5 at 2008-09-30; every input up to 2008-03-31 unchanged
+time split and label horizon,PASS,"train 2002Q2–2009Q4 with labels matured by 2010-12-31; gaps 2010 and 2012; Validation 2011; test 2013Q1–2025Q2 with outcomes to 2026-06-30; positives fail within (0, 1 year]"
+preprocessing learned on train only,PASS,"final models: KNN donors, caps, winsor limits, scalers and feature selection from training rows only; 4 forward folds: every fit label matures before its scored rows, caps relearned per fold (189.3–195.7)"
+configuration locked before the test,PASS,"configuration, features, weights and thresholds equal config/models.json (sha256 fab5d13ff87b)"
+Polars / pandas / Spark parity,PASS,Polars = pandas = Spark on 20 column checks; Spark reads a pruned Parquet scan
+benchmark M0 parity with MLlib,PASS,"MLlib logistic = scikit-learn logistic (AP within 0.02, same coefficient signs)"
+cost threshold chosen on validation,PASS,thresholds chosen on Validation 2011 only; alpha = 0 gives no alerts
+capital stress is monotone,PASS,"a 20% / 60% equity write-down raises M1 scores for >95% of banks, more for the larger shock"
+results reproduced,PASS,"panel, validation, test, refit equal reference/results.json"

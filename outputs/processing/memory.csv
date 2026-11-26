@@ -1,0 +1,6 @@
+engine,copies,rows,peak_rss_mb
+polars_scan,1,1682616,440.3
+polars,1,1682616,602.3
+pandas,1,1682616,1802.9
+polars,4,6730464,1216.4
+pandas,4,6730464,2084.3

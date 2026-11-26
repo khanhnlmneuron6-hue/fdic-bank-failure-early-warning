@@ -1,0 +1,432 @@
+== Physical Plan ==
+AdaptiveSparkPlan (76)
++- == Final Plan ==
+   ResultQueryStage (47)
+   +- * Sort (46)
+      +- AQEShuffleRead (45), coalesced
+         +- ShuffleQueryStage (44), Statistics(sizeInBytes=6.6 KiB, rowCount=170)
+            +- Exchange (43)
+               +- * HashAggregate (42)
+                  +- AQEShuffleRead (41), coalesced
+                     +- ShuffleQueryStage (40), Statistics(sizeInBytes=127.5 KiB, rowCount=2.72E+3)
+                        +- Exchange (39)
+                           +- * HashAggregate (38)
+                              +- * Project (37)
+                                 +- * BroadcastHashJoin LeftOuter BuildRight (36)
+                                    :- * Project (24)
+                                    :  +- * SortMergeJoin LeftOuter (23)
+                                    :     :- * Project (15)
+                                    :     :  +- * SortMergeJoin LeftOuter (14)
+                                    :     :     :- * Sort (6)
+                                    :     :     :  +- ShuffleQueryStage (5), Statistics(sizeInBytes=89.9 MiB, rowCount=1.68E+6)
+                                    :     :     :     +- Exchange (4)
+                                    :     :     :        +- * Project (3)
+                                    :     :     :           +- * ColumnarToRow (2)
+                                    :     :     :              +- Scan parquet  (1)
+                                    :     :     +- * Sort (13)
+                                    :     :        +- ShuffleQueryStage (12), Statistics(sizeInBytes=38.5 MiB, rowCount=1.68E+6)
+                                    :     :           +- Exchange (11)
+                                    :     :              +- * Project (10)
+                                    :     :                 +- * Filter (9)
+                                    :     :                    +- * ColumnarToRow (8)
+                                    :     :                       +- Scan parquet  (7)
+                                    :     +- * Sort (22)
+                                    :        +- ShuffleQueryStage (21), Statistics(sizeInBytes=38.5 MiB, rowCount=1.68E+6)
+                                    :           +- Exchange (20)
+                                    :              +- * Project (19)
+                                    :                 +- * Filter (18)
+                                    :                    +- * ColumnarToRow (17)
+                                    :                       +- Scan parquet  (16)
+                                    +- BroadcastQueryStage (35), Statistics(sizeInBytes=64.1 MiB, rowCount=3.04E+3)
+                                       +- BroadcastExchange (34)
+                                          +- * HashAggregate (33)
+                                             +- AQEShuffleRead (32), coalesced
+                                                +- ShuffleQueryStage (31), Statistics(sizeInBytes=71.2 KiB, rowCount=3.04E+3)
+                                                   +- Exchange (30)
+                                                      +- * HashAggregate (29)
+                                                         +- * Project (28)
+                                                            +- * Filter (27)
+                                                               +- * ColumnarToRow (26)
+                                                                  +- Scan parquet  (25)
++- == Initial Plan ==
+   Sort (75)
+   +- Exchange (74)
+      +- HashAggregate (73)
+         +- Exchange (72)
+            +- HashAggregate (71)
+               +- Project (70)
+                  +- BroadcastHashJoin LeftOuter BuildRight (69)
+                     :- Project (62)
+                     :  +- SortMergeJoin LeftOuter (61)
+                     :     :- Project (56)
+                     :     :  +- SortMergeJoin LeftOuter (55)
+                     :     :     :- Sort (50)
+                     :     :     :  +- Exchange (49)
+                     :     :     :     +- Project (48)
+                     :     :     :        +- Scan parquet  (1)
+                     :     :     +- Sort (54)
+                     :     :        +- Exchange (53)
+                     :     :           +- Project (52)
+                     :     :              +- Filter (51)
+                     :     :                 +- Scan parquet  (7)
+                     :     +- Sort (60)
+                     :        +- Exchange (59)
+                     :           +- Project (58)
+                     :              +- Filter (57)
+                     :                 +- Scan parquet  (16)
+                     +- BroadcastExchange (68)
+                        +- HashAggregate (67)
+                           +- Exchange (66)
+                              +- HashAggregate (65)
+                                 +- Project (64)
+                                    +- Filter (63)
+                                       +- Scan parquet  (25)
+
+
+(1) Scan parquet 
+Output [4]: [CERT#0L, REPDTE#1, ASSET#3, EQ#14]
+Batched: true
+Location: InMemoryFileIndex [file:<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 entries]
+ReadSchema: struct<CERT:bigint,REPDTE:string,ASSET:double,EQ:double>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [4]: [CERT#0L, REPDTE#1, ASSET#3, EQ#14]
+
+(3) Project [codegen id : 1]
+Output [6]: [CERT#0L, ASSET#3, EQ#14, cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date) AS report_period_end#88, (((year(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) AS qi#89, last_day(add_months(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date), 3)) AS prediction_as_of#90]
+Input [4]: [CERT#0L, REPDTE#1, ASSET#3, EQ#14]
+
+(4) Exchange
+Input [6]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90]
+Arguments: hashpartitioning(CERT#0L, qi#89, 16), ENSURE_REQUIREMENTS, [plan_id=166]
+
+(5) ShuffleQueryStage
+Output [6]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90]
+Arguments: 0
+
+(6) Sort [codegen id : 6]
+Input [6]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90]
+Arguments: [CERT#0L ASC NULLS FIRST, qi#89 ASC NULLS FIRST], false, 0
+
+(7) Scan parquet 
+Output [2]: [CERT#123L, REPDTE#124]
+Batched: true
+Location: InMemoryFileIndex [file:<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 entries]
+PushedFilters: [IsNotNull(CERT)]
+ReadSchema: struct<CERT:bigint,REPDTE:string>
+
+(8) ColumnarToRow [codegen id : 2]
+Input [2]: [CERT#123L, REPDTE#124]
+
+(9) Filter [codegen id : 2]
+Input [2]: [CERT#123L, REPDTE#124]
+Condition : (isnotnull(CERT#123L) AND isnotnull(((((year(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 1)))
+
+(10) Project [codegen id : 2]
+Output [2]: [CERT#123L, ((((year(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 1) AS qi#91]
+Input [2]: [CERT#123L, REPDTE#124]
+
+(11) Exchange
+Input [2]: [CERT#123L, qi#91]
+Arguments: hashpartitioning(CERT#123L, qi#91, 16), ENSURE_REQUIREMENTS, [plan_id=185]
+
+(12) ShuffleQueryStage
+Output [2]: [CERT#123L, qi#91]
+Arguments: 1
+
+(13) Sort [codegen id : 7]
+Input [2]: [CERT#123L, qi#91]
+Arguments: [CERT#123L ASC NULLS FIRST, qi#91 ASC NULLS FIRST], false, 0
+
+(14) SortMergeJoin [codegen id : 8]
+Left keys [2]: [CERT#0L, qi#89]
+Right keys [2]: [CERT#123L, qi#91]
+Join type: LeftOuter
+Join condition: None
+
+(15) Project [codegen id : 8]
+Output [6]: [CERT#0L, qi#89, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90]
+Input [8]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90, CERT#123L, qi#91]
+
+(16) Scan parquet 
+Output [2]: [CERT#214L, REPDTE#215]
+Batched: true
+Location: InMemoryFileIndex [file:<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 entries]
+PushedFilters: [IsNotNull(CERT)]
+ReadSchema: struct<CERT:bigint,REPDTE:string>
+
+(17) ColumnarToRow [codegen id : 3]
+Input [2]: [CERT#214L, REPDTE#215]
+
+(18) Filter [codegen id : 3]
+Input [2]: [CERT#214L, REPDTE#215]
+Condition : (isnotnull(CERT#214L) AND isnotnull(((((year(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 4)))
+
+(19) Project [codegen id : 3]
+Output [2]: [CERT#214L, ((((year(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 4) AS qi#94]
+Input [2]: [CERT#214L, REPDTE#215]
+
+(20) Exchange
+Input [2]: [CERT#214L, qi#94]
+Arguments: hashpartitioning(CERT#214L, qi#94, 16), ENSURE_REQUIREMENTS, [plan_id=208]
+
+(21) ShuffleQueryStage
+Output [2]: [CERT#214L, qi#94]
+Arguments: 2
+
+(22) Sort [codegen id : 9]
+Input [2]: [CERT#214L, qi#94]
+Arguments: [CERT#214L ASC NULLS FIRST, qi#94 ASC NULLS FIRST], false, 0
+
+(23) SortMergeJoin [codegen id : 10]
+Left keys [2]: [CERT#0L, qi#89]
+Right keys [2]: [CERT#214L, qi#94]
+Join type: LeftOuter
+Join condition: None
+
+(24) Project [codegen id : 10]
+Output [5]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90]
+Input [8]: [CERT#0L, qi#89, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90, CERT#214L, qi#94]
+
+(25) Scan parquet 
+Output [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+Batched: true
+Location: InMemoryFileIndex [file:<DATA_ROOT>/data/interim/failures.parquet]
+PushedFilters: [IsNotNull(RESTYPE), EqualTo(RESTYPE,FAILURE), IsNotNull(CERT)]
+ReadSchema: struct<CERT:bigint,FAILDATE:string,RESTYPE:string>
+
+(26) ColumnarToRow [codegen id : 4]
+Input [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+
+(27) Filter [codegen id : 4]
+Input [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+Condition : ((isnotnull(RESTYPE#106) AND (RESTYPE#106 = FAILURE)) AND isnotnull(CERT#97L))
+
+(28) Project [codegen id : 4]
+Output [2]: [CERT#97L, cast(gettimestamp(FAILDATE#100, M/d/yyyy, TimestampType, try_to_date, Some(UTC), true) as date) AS failure_date#118]
+Input [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+
+(29) HashAggregate [codegen id : 4]
+Input [2]: [CERT#97L, failure_date#118]
+Keys [1]: [CERT#97L]
+Functions [1]: [partial_min(failure_date#118)]
+Aggregate Attributes [1]: [min#335]
+Results [2]: [CERT#97L, min#336]
+
+(30) Exchange
+Input [2]: [CERT#97L, min#336]
+Arguments: hashpartitioning(CERT#97L, 16), ENSURE_REQUIREMENTS, [plan_id=233]
+
+(31) ShuffleQueryStage
+Output [2]: [CERT#97L, min#336]
+Arguments: 3
+
+(32) AQEShuffleRead
+Input [2]: [CERT#97L, min#336]
+Arguments: coalesced
+
+(33) HashAggregate [codegen id : 5]
+Input [2]: [CERT#97L, min#336]
+Keys [1]: [CERT#97L]
+Functions [1]: [min(failure_date#118)]
+Aggregate Attributes [1]: [min(failure_date#118)#122]
+Results [2]: [CERT#97L, min(failure_date#118)#122 AS failure_date#119]
+
+(34) BroadcastExchange
+Input [2]: [CERT#97L, failure_date#119]
+Arguments: HashedRelationBroadcastMode(List(input[0, bigint, true]),false), [plan_id=461]
+
+(35) BroadcastQueryStage
+Output [2]: [CERT#97L, failure_date#119]
+Arguments: 4
+
+(36) BroadcastHashJoin [codegen id : 10]
+Left keys [1]: [CERT#0L]
+Right keys [1]: [CERT#97L]
+Join type: LeftOuter
+Join condition: None
+
+(37) Project [codegen id : 10]
+Output [3]: [report_period_end#88, CASE WHEN (ASSET#3 > 0.0) THEN ((EQ#14 * 100.0) / ASSET#3) END AS eq_assets#306, coalesce(cast(((failure_date#119 > prediction_as_of#90) AND (failure_date#119 <= last_day(add_months(prediction_as_of#90, 12)))) as tinyint), 0) AS y#311]
+Input [7]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90, CERT#97L, failure_date#119]
+
+(38) HashAggregate [codegen id : 10]
+Input [3]: [report_period_end#88, eq_assets#306, y#311]
+Keys [1]: [report_period_end#88]
+Functions [3]: [partial_count(1), partial_sum(y#311), partial_avg(eq_assets#306)]
+Aggregate Attributes [4]: [count#327L, sum#328L, sum#329, count#330L]
+Results [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+
+(39) Exchange
+Input [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Arguments: hashpartitioning(report_period_end#88, 16), ENSURE_REQUIREMENTS, [plan_id=619]
+
+(40) ShuffleQueryStage
+Output [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Arguments: 5
+
+(41) AQEShuffleRead
+Input [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Arguments: coalesced
+
+(42) HashAggregate [codegen id : 11]
+Input [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Keys [1]: [report_period_end#88]
+Functions [3]: [count(1), sum(y#311), avg(eq_assets#306)]
+Aggregate Attributes [3]: [count(1)#324L, sum(y#311)#325L, avg(eq_assets#306)#326]
+Results [4]: [report_period_end#88, count(1)#324L AS banks#312L, sum(y#311)#325L AS failures_ahead#313L, avg(eq_assets#306)#326 AS mean_eq_assets#314]
+
+(43) Exchange
+Input [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: rangepartitioning(report_period_end#88 ASC NULLS FIRST, 16), ENSURE_REQUIREMENTS, [plan_id=676]
+
+(44) ShuffleQueryStage
+Output [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: 6
+
+(45) AQEShuffleRead
+Input [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: coalesced
+
+(46) Sort [codegen id : 12]
+Input [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: [report_period_end#88 ASC NULLS FIRST], true, 0
+
+(47) ResultQueryStage
+Output [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: 7
+
+(48) Project
+Output [6]: [CERT#0L, ASSET#3, EQ#14, cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date) AS report_period_end#88, (((year(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) AS qi#89, last_day(add_months(cast(gettimestamp(REPDTE#1, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date), 3)) AS prediction_as_of#90]
+Input [4]: [CERT#0L, REPDTE#1, ASSET#3, EQ#14]
+
+(49) Exchange
+Input [6]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90]
+Arguments: hashpartitioning(CERT#0L, qi#89, 16), ENSURE_REQUIREMENTS, [plan_id=73]
+
+(50) Sort
+Input [6]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90]
+Arguments: [CERT#0L ASC NULLS FIRST, qi#89 ASC NULLS FIRST], false, 0
+
+(51) Filter
+Input [2]: [CERT#123L, REPDTE#124]
+Condition : (isnotnull(CERT#123L) AND isnotnull(((((year(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 1)))
+
+(52) Project
+Output [2]: [CERT#123L, ((((year(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#124, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 1) AS qi#91]
+Input [2]: [CERT#123L, REPDTE#124]
+
+(53) Exchange
+Input [2]: [CERT#123L, qi#91]
+Arguments: hashpartitioning(CERT#123L, qi#91, 16), ENSURE_REQUIREMENTS, [plan_id=74]
+
+(54) Sort
+Input [2]: [CERT#123L, qi#91]
+Arguments: [CERT#123L ASC NULLS FIRST, qi#91 ASC NULLS FIRST], false, 0
+
+(55) SortMergeJoin
+Left keys [2]: [CERT#0L, qi#89]
+Right keys [2]: [CERT#123L, qi#91]
+Join type: LeftOuter
+Join condition: None
+
+(56) Project
+Output [6]: [CERT#0L, qi#89, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90]
+Input [8]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, qi#89, prediction_as_of#90, CERT#123L, qi#91]
+
+(57) Filter
+Input [2]: [CERT#214L, REPDTE#215]
+Condition : (isnotnull(CERT#214L) AND isnotnull(((((year(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 4)))
+
+(58) Project
+Output [2]: [CERT#214L, ((((year(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date)) * 4) + quarter(cast(gettimestamp(REPDTE#215, yyyyMMdd, TimestampType, try_to_date, Some(UTC), true) as date))) - 1) + 4) AS qi#94]
+Input [2]: [CERT#214L, REPDTE#215]
+
+(59) Exchange
+Input [2]: [CERT#214L, qi#94]
+Arguments: hashpartitioning(CERT#214L, qi#94, 16), ENSURE_REQUIREMENTS, [plan_id=81]
+
+(60) Sort
+Input [2]: [CERT#214L, qi#94]
+Arguments: [CERT#214L ASC NULLS FIRST, qi#94 ASC NULLS FIRST], false, 0
+
+(61) SortMergeJoin
+Left keys [2]: [CERT#0L, qi#89]
+Right keys [2]: [CERT#214L, qi#94]
+Join type: LeftOuter
+Join condition: None
+
+(62) Project
+Output [5]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90]
+Input [8]: [CERT#0L, qi#89, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90, CERT#214L, qi#94]
+
+(63) Filter
+Input [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+Condition : ((isnotnull(RESTYPE#106) AND (RESTYPE#106 = FAILURE)) AND isnotnull(CERT#97L))
+
+(64) Project
+Output [2]: [CERT#97L, cast(gettimestamp(FAILDATE#100, M/d/yyyy, TimestampType, try_to_date, Some(UTC), true) as date) AS failure_date#118]
+Input [3]: [CERT#97L, FAILDATE#100, RESTYPE#106]
+
+(65) HashAggregate
+Input [2]: [CERT#97L, failure_date#118]
+Keys [1]: [CERT#97L]
+Functions [1]: [partial_min(failure_date#118)]
+Aggregate Attributes [1]: [min#335]
+Results [2]: [CERT#97L, min#336]
+
+(66) Exchange
+Input [2]: [CERT#97L, min#336]
+Arguments: hashpartitioning(CERT#97L, 16), ENSURE_REQUIREMENTS, [plan_id=85]
+
+(67) HashAggregate
+Input [2]: [CERT#97L, min#336]
+Keys [1]: [CERT#97L]
+Functions [1]: [min(failure_date#118)]
+Aggregate Attributes [1]: [min(failure_date#118)#122]
+Results [2]: [CERT#97L, min(failure_date#118)#122 AS failure_date#119]
+
+(68) BroadcastExchange
+Input [2]: [CERT#97L, failure_date#119]
+Arguments: HashedRelationBroadcastMode(List(input[0, bigint, true]),false), [plan_id=88]
+
+(69) BroadcastHashJoin
+Left keys [1]: [CERT#0L]
+Right keys [1]: [CERT#97L]
+Join type: LeftOuter
+Join condition: None
+
+(70) Project
+Output [3]: [report_period_end#88, CASE WHEN (ASSET#3 > 0.0) THEN ((EQ#14 * 100.0) / ASSET#3) END AS eq_assets#306, coalesce(cast(((failure_date#119 > prediction_as_of#90) AND (failure_date#119 <= last_day(add_months(prediction_as_of#90, 12)))) as tinyint), 0) AS y#311]
+Input [7]: [CERT#0L, ASSET#3, EQ#14, report_period_end#88, prediction_as_of#90, CERT#97L, failure_date#119]
+
+(71) HashAggregate
+Input [3]: [report_period_end#88, eq_assets#306, y#311]
+Keys [1]: [report_period_end#88]
+Functions [3]: [partial_count(1), partial_sum(y#311), partial_avg(eq_assets#306)]
+Aggregate Attributes [4]: [count#327L, sum#328L, sum#329, count#330L]
+Results [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+
+(72) Exchange
+Input [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Arguments: hashpartitioning(report_period_end#88, 16), ENSURE_REQUIREMENTS, [plan_id=93]
+
+(73) HashAggregate
+Input [5]: [report_period_end#88, count#331L, sum#332L, sum#333, count#334L]
+Keys [1]: [report_period_end#88]
+Functions [3]: [count(1), sum(y#311), avg(eq_assets#306)]
+Aggregate Attributes [3]: [count(1)#324L, sum(y#311)#325L, avg(eq_assets#306)#326]
+Results [4]: [report_period_end#88, count(1)#324L AS banks#312L, sum(y#311)#325L AS failures_ahead#313L, avg(eq_assets#306)#326 AS mean_eq_assets#314]
+
+(74) Exchange
+Input [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: rangepartitioning(report_period_end#88 ASC NULLS FIRST, 16), ENSURE_REQUIREMENTS, [plan_id=96]
+
+(75) Sort
+Input [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: [report_period_end#88 ASC NULLS FIRST], true, 0
+
+(76) AdaptiveSparkPlan
+Output [4]: [report_period_end#88, banks#312L, failures_ahead#313L, mean_eq_assets#314]
+Arguments: isFinalPlan=true
+

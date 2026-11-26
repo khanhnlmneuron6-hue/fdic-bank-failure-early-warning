@@ -1,0 +1,5 @@
+variant,median_s,min_s,threads,cores
+Polars eager,0.6797,0.5419,10,10
+Polars lazy,0.1024,0.0980,10,10
+"Polars lazy, streaming",0.0950,0.0934,10,10
+pandas eager,0.9516,0.8835,10,10

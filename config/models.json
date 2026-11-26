@@ -1,0 +1,318 @@
+{
+ "spec": {
+  "features": {
+   "iRF": [
+    "leverage_ratio",
+    "eq_assets",
+    "npa_assets",
+    "npa_assets_chg4",
+    "eq_assets_ewma",
+    "noncurrent_loans",
+    "roa_ttm_chg4",
+    "npa_assets_vol4",
+    "eq_assets_peerpct",
+    "noncurrent_loans_chg4",
+    "state_npl_stress",
+    "cd_assets",
+    "roa_ttm",
+    "eq_assets_chg4",
+    "noncurrent_loans_vol4"
+   ],
+   "XGB": [
+    "leverage_ratio",
+    "eq_assets",
+    "npa_assets",
+    "npa_assets_chg4",
+    "eq_assets_ewma",
+    "noncurrent_loans",
+    "roa_ttm_chg4",
+    "npa_assets_vol4",
+    "eq_assets_peerpct",
+    "noncurrent_loans_chg4",
+    "state_npl_stress",
+    "cd_assets",
+    "roa_ttm",
+    "eq_assets_chg4",
+    "noncurrent_loans_vol4",
+    "npa_assets_chg1",
+    "roa_ttm_ewma",
+    "provision_loans_ttm",
+    "noncurrent_loans_ewma",
+    "funding_cost_ttm_assets_ewma",
+    "log_assets",
+    "funding_cost_ttm_assets",
+    "ore_assets",
+    "nim_ttm_earning_assets",
+    "ore_assets_chg4",
+    "noi_ttm_assets",
+    "eq_assets_chg1",
+    "reserve_loans_chg4",
+    "npa_assets_peerpct",
+    "consumer_assets",
+    "noncurrent_loans_peerpct",
+    "multifam_assets",
+    "roa_ttm_peerpct",
+    "brokered_assets",
+    "efficiency_ttm",
+    "log_offices",
+    "eq_assets_vol4",
+    "loans_assets",
+    "noncurrent_loans_chg1",
+    "cre_assets"
+   ],
+   "LR": [
+    "eq_assets",
+    "noncurrent_loans",
+    "reserve_loans",
+    "roa_ttm",
+    "loans_deposits",
+    "borrowed_assets",
+    "log_assets",
+    "nim_ttm_earning_assets",
+    "noi_ttm_assets",
+    "efficiency_ttm",
+    "funding_cost_ttm_assets",
+    "leverage_ratio",
+    "cash_assets",
+    "securities_assets",
+    "retained_earnings_assets",
+    "cd_assets",
+    "multifam_assets",
+    "resid_assets",
+    "ci_assets",
+    "consumer_assets",
+    "brokered_assets",
+    "fedfunds_repo_assets",
+    "intangibles_assets",
+    "npa_assets",
+    "provision_loans_ttm",
+    "log_age",
+    "log_offices",
+    "asset_growth_yoy",
+    "eq_assets_chg4",
+    "noncurrent_loans_chg4",
+    "roa_ttm_chg4",
+    "div_assets",
+    "reserve_loans_chg4",
+    "loans_deposits_chg4",
+    "borrowed_assets_chg4",
+    "ore_assets_chg4",
+    "npa_assets_chg4",
+    "eq_assets_chg1",
+    "npa_assets_chg1",
+    "npa_assets_vol4",
+    "loans_deposits_chg1",
+    "loans_deposits_vol4",
+    "noncurrent_loans_d2",
+    "eq_assets_peerpct",
+    "noncurrent_loans_peerpct",
+    "npa_assets_peerpct",
+    "roa_ttm_peerpct",
+    "loans_deposits_peerpct",
+    "state_npl_stress",
+    "roa_ttm_ewma",
+    "funding_cost_ttm_assets_ewma",
+    "deposit_growth_qoq"
+   ]
+  },
+  "M1": {
+   "params": {
+    "iRF": {
+     "max_depth": 8,
+     "min_samples_leaf": 20
+    },
+    "XGB": {
+     "max_depth": 3,
+     "min_child_weight": 20,
+     "reg_lambda": 10
+    },
+    "LR": {
+     "C": 1.0
+    }
+   },
+   "weights": {
+    "iRF": 0.2631578947368421,
+    "LR": 0.5789473684210527,
+    "XGB": 0.15789473684210525
+   },
+   "oof_ap": 0.493575
+  },
+  "M2": {
+   "params": {
+    "iRF": {
+     "max_depth": 8,
+     "min_samples_leaf": 20
+    },
+    "LR": {
+     "C": 0.1
+    },
+    "XGB": {
+     "max_depth": 4,
+     "min_child_weight": 10,
+     "reg_lambda": 15
+    }
+   },
+   "weights": {
+    "iRF": 0.3333333333333333,
+    "LR": 0.3333333333333333,
+    "XGB": 0.3333333333333333
+   }
+  }
+ },
+ "thresholds": {
+  "main|4.0|0.25|0.0|0.0": 1.01,
+  "main|4.0|0.25|1e-05|0.0": 1.01,
+  "main|4.0|0.25|0.0001|0.0": 0.12879839545210947,
+  "main|4.0|0.25|0.001|0.0": 0.0630223009645971,
+  "main|4.0|0.25|0.01|0.0": 0.047350849667655515,
+  "main|4.0|0.5|0.0|0.0": 1.01,
+  "main|4.0|0.5|1e-05|0.0": 1.01,
+  "main|4.0|0.5|0.0001|0.0": 0.17639796861321003,
+  "main|4.0|0.5|0.001|0.0": 0.0630223009645971,
+  "main|4.0|0.5|0.01|0.0": 0.047350849667655515,
+  "main|4.0|1.0|0.0|0.0": 1.01,
+  "main|4.0|1.0|1e-05|0.0": 1.01,
+  "main|4.0|1.0|0.0001|0.0": 0.36050374186045536,
+  "main|4.0|1.0|0.001|0.0": 0.0630223009645971,
+  "main|4.0|1.0|0.01|0.0": 0.0630223009645971,
+  "main|12.0|0.25|0.0|0.0": 1.01,
+  "main|12.0|0.25|1e-05|0.0": 1.01,
+  "main|12.0|0.25|0.0001|0.0": 0.5227887092289142,
+  "main|12.0|0.25|0.001|0.0": 0.0630223009645971,
+  "main|12.0|0.25|0.01|0.0": 0.0630223009645971,
+  "main|12.0|0.5|0.0|0.0": 1.01,
+  "main|12.0|0.5|1e-05|0.0": 1.01,
+  "main|12.0|0.5|0.0001|0.0": 0.5227887092289142,
+  "main|12.0|0.5|0.001|0.0": 0.0967707203187337,
+  "main|12.0|0.5|0.01|0.0": 0.0630223009645971,
+  "main|12.0|1.0|0.0|0.0": 1.01,
+  "main|12.0|1.0|1e-05|0.0": 1.01,
+  "main|12.0|1.0|0.0001|0.0": 0.5227887092289142,
+  "main|12.0|1.0|0.001|0.0": 0.0967707203187337,
+  "main|12.0|1.0|0.01|0.0": 0.0630223009645971,
+  "reference_cole_white|4.0|0.5|0.133|0.0": 0.047350849667655515,
+  "reference_cole_white|4.0|0.5|0.371|0.0": 0.047350849667655515,
+  "reference_cole_white|12.0|0.5|0.133|0.0": 0.047350849667655515,
+  "reference_cole_white|12.0|0.5|0.371|0.0": 0.047350849667655515,
+  "escalation|4.0|0.5|0.001|3.35": 0.0630223009645971,
+  "escalation|4.0|0.5|0.001|18.2": 0.0630223009645971,
+  "escalation|4.0|0.5|0.001|16.75": 0.0630223009645971,
+  "escalation|4.0|0.5|0.001|91.0": 0.36050374186045536,
+  "escalation|4.0|0.5|0.001|33.5": 0.0967707203187337,
+  "escalation|4.0|0.5|0.001|182.0": 0.5379511587938819
+ },
+ "pool": [
+  "eq_assets",
+  "noncurrent_loans",
+  "reserve_loans",
+  "roa_ttm",
+  "loans_deposits",
+  "borrowed_assets",
+  "log_assets",
+  "nim_ttm_earning_assets",
+  "noi_ttm_assets",
+  "efficiency_ttm",
+  "funding_cost_ttm_assets",
+  "leverage_ratio",
+  "cash_assets",
+  "securities_assets",
+  "retained_earnings_assets",
+  "cd_assets",
+  "cre_assets",
+  "multifam_assets",
+  "resid_assets",
+  "ci_assets",
+  "consumer_assets",
+  "brokered_assets",
+  "fedfunds_repo_assets",
+  "intangibles_assets",
+  "ore_assets",
+  "loans_assets",
+  "npa_assets",
+  "provision_loans_ttm",
+  "log_age",
+  "log_offices",
+  "asset_growth_yoy",
+  "eq_assets_chg4",
+  "noncurrent_loans_chg4",
+  "roa_ttm_chg4",
+  "div_assets",
+  "reserve_loans_chg4",
+  "loans_deposits_chg4",
+  "borrowed_assets_chg4",
+  "ore_assets_chg4",
+  "npa_assets_chg4",
+  "eq_assets_chg1",
+  "eq_assets_vol4",
+  "noncurrent_loans_chg1",
+  "noncurrent_loans_vol4",
+  "npa_assets_chg1",
+  "npa_assets_vol4",
+  "loans_deposits_chg1",
+  "loans_deposits_vol4",
+  "eq_assets_d2",
+  "noncurrent_loans_d2",
+  "eq_assets_peerpct",
+  "noncurrent_loans_peerpct",
+  "npa_assets_peerpct",
+  "roa_ttm_peerpct",
+  "loans_deposits_peerpct",
+  "state_npl_stress",
+  "eq_assets_ewma",
+  "noncurrent_loans_ewma",
+  "roa_ttm_ewma",
+  "efficiency_ttm_ewma",
+  "funding_cost_ttm_assets_ewma",
+  "deposit_growth_qoq",
+  "deposit_growth_yoy"
+ ],
+ "grid": {
+  "iRF": {
+   "max_depth": [
+    6,
+    8,
+    10
+   ],
+   "min_samples_leaf": [
+    10,
+    20,
+    40
+   ]
+  },
+  "XGB": {
+   "max_depth": [
+    2,
+    3,
+    4
+   ],
+   "min_child_weight": [
+    10,
+    20,
+    40
+   ],
+   "reg_lambda": [
+    5,
+    15
+   ]
+  },
+  "LR": {
+   "C": [
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.0
+   ]
+  }
+ },
+ "folds": [
+  "2008H1",
+  "2008H2",
+  "2009H1",
+  "2009H2"
+ ],
+ "weight_folds": [
+  "2009H1",
+  "2009H2"
+ ]
+}

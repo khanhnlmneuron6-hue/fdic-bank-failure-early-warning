@@ -1,0 +1,46 @@
+SORT BY [col("report_period_end")]
+  AGGREGATE[maintain_order: false]
+    [len().alias("banks"), col("y").sum().alias("failures_ahead"), col("eq_assets").mean().alias("mean_eq_assets")] BY [col("report_period_end")]
+    FROM
+    simple π 3/3 ["report_period_end", "y", ... 1 other column]
+       WITH_COLUMNS:
+       [when(col("ASSET") > 0.0).then((100.0 * col("EQ")) / col("ASSET")).otherwise(null.cast(Float64)).alias("eq_assets"), (((col("failure_date") > col("prediction_as_of")) & (col("failure_date") <= col("prediction_as_of").dt.offset_by(["1y"]).dt.month_end()))).fill_null([false]).strict_cast(Int8).alias("y")] 
+        simple π 5/5 ["ASSET", "EQ", ... 3 other columns]
+          LEFT JOIN:
+          LEFT PLAN ON: [col("CERT")]
+            simple π 5/5 ["ASSET", "EQ", ... 3 other columns]
+              LEFT JOIN:
+              LEFT PLAN ON: [col("CERT"), col("qi")]
+                simple π 6/6 ["CERT", "ASSET", "EQ", ... 3 other columns]
+                  LEFT JOIN:
+                  LEFT PLAN ON: [col("CERT"), col("qi")]
+                    CACHE[id: 981a7169-6a56-4a9c-a367-461ca27e88a5]
+                       WITH_COLUMNS:
+                       [(((col("report_period_end").dt.year() * 4) + col("report_period_end").dt.quarter().cast(Int32)) - 1).alias("qi"), col("report_period_end").dt.offset_by(["3mo"]).dt.month_end().alias("prediction_as_of")] 
+                        simple π 4/4 ["CERT", "ASSET", "EQ", ... 1 other column]
+                           WITH_COLUMNS:
+                           [col("REPDTE").str.strptime(["raise"]).alias("report_period_end")] 
+                            Parquet SCAN [<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 other sources]
+                            PROJECT 4/87 COLUMNS
+                            ESTIMATED ROWS: 1833088
+                  RIGHT PLAN ON: [col("CERT"), col("qi")]
+                    SELECT [col("CERT"), (col("qi") + 1)]
+                      simple π 2/2 ["CERT", "qi"]
+                        CACHE[id: 981a7169-6a56-4a9c-a367-461ca27e88a5]
+                  END LEFT JOIN
+              RIGHT PLAN ON: [col("CERT"), col("qi")]
+                SELECT [col("CERT"), (col("qi") + 4)]
+                  simple π 2/2 ["CERT", "qi"]
+                    CACHE[id: 981a7169-6a56-4a9c-a367-461ca27e88a5]
+              END LEFT JOIN
+          RIGHT PLAN ON: [col("CERT")]
+            AGGREGATE[maintain_order: false]
+              [col("failure_date").min()] BY [col("CERT")]
+              FROM
+              SELECT [col("CERT"), col("FAILDATE").str.strptime(["raise"]).alias("failure_date")]
+                simple π 2/2 ["CERT", "FAILDATE"]
+                  Parquet SCAN [<DATA_ROOT>/data/interim/failures.parquet]
+                  PROJECT 3/21 COLUMNS
+                  SELECTION: col("RESTYPE") == "FAILURE"
+                  ESTIMATED ROWS: 4117
+          END LEFT JOIN

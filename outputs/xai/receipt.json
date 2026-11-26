@@ -1,0 +1,24 @@
+{
+  "tree_shap_self_test": true,
+  "shap_rows": 957,
+  "positives": 257,
+  "negatives": 700,
+  "base_value": 0.001765466294893171,
+  "pdp_rows": 3000,
+  "surrogate_rows": 60000,
+  "surrogate_features": [
+    "leverage_ratio",
+    "eq_assets",
+    "npa_assets",
+    "state_npl_stress",
+    "npa_assets_chg4",
+    "roa_ttm",
+    "noi_ttm_assets",
+    "cd_assets",
+    "eq_assets_peerpct",
+    "npa_assets_vol4"
+  ],
+  "surrogate_r2_holdout": 0.6816147610370952,
+  "replay_atol": 1e-12,
+  "refit": false
+}

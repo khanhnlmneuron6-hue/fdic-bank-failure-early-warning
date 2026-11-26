@@ -1,0 +1,15 @@
+# data are re-downloaded by the notebook (RUN_DOWNLOAD = True)
+data/
+outputs/model_grid_predictions/
+*.parquet
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+# LaTeX build files and translation drafts
+report/*.aux
+report/*.log
+report/*.bbl
+report/*.blg
+report/*.out
+report/main.pdf
+report/main_en_parts/

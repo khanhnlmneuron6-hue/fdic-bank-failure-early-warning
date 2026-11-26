@@ -1,0 +1,8 @@
+layout,MB
+csv,1145.8308439999998
+csv_gzip,468.322345
+parquet_single_snappy,563.542212
+parquet_single_zstd,409.671833
+parquet_by_year_zstd,412.184215
+parquet_per_quarter_zstd (main),514.446432
+raw_jsonl_gz (API pages),636.660835

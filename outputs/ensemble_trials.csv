@@ -1,0 +1,11 @@
+technique,members,AP,fitted_on,rows_scored
+Đơn lẻ: iRF,iRF|RF top 15,0.40669659,—,31984
+Đơn lẻ: LR,"LR|L1 (C = 0,1)",0.48180276,—,31984
+Đơn lẻ: XGB,XGB|RF top 40,0.40501339,—,31984
+Đơn lẻ tốt nhất trong lưới,LR|RF top 40,0.51353414,—,31984
+Trung bình đều 3 thành phần,"iRF, LR, XGB",0.48409216,không học,31984
+Trung bình hạng 3 thành phần,"iRF, LR, XGB",0.47337941,không học,31984
+Stacking logistic (chéo nửa năm),"iRF, LR, XGB",0.40048026,nửa còn lại,31984
+Caruana (chéo nửa năm),"iRF, LR, XGB",0.49528770,nửa còn lại,31984
+Caruana trên cả hai nửa (M1),"iRF 0.26, LR 0.58, XGB 0.16",0.49357500,cùng dữ liệu,31984
+Caruana trên 8 mô hình tốt nhất lưới,"LR|RF top 40 0.17, LR|RF top 25 0.28, RF|Lớp mức (30) 0.56",0.54361300,cùng dữ liệu,31984

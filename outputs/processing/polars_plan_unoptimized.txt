@@ -1,0 +1,56 @@
+SORT BY [col("report_period_end")]
+  AGGREGATE[maintain_order: false]
+    [len().alias("banks"), col("y").sum().alias("failures_ahead"), col("eq_assets").mean().alias("mean_eq_assets")] BY [col("report_period_end")]
+    FROM
+    SELECT [col("CERT"), col("report_period_end"), col("netinc_q"), col("asset_growth_yoy"), col("eq_assets"), col("noncurrent_loans"), col("reserve_loans"), col("roa_q"), col("y")]
+       WITH_COLUMNS:
+       [when(col("ASSET") > 0.0).then((100.0 * col("EQ")) / col("ASSET")).otherwise(null.cast(Float64)).alias("eq_assets"), when(col("LNLSGR") > 0.0).then((100.0 * col("NCLNLS")) / col("LNLSGR")).otherwise(null.cast(Float64)).alias("noncurrent_loans"), when(col("LNLSGR") > 0.0).then((100.0 * col("LNATRES")) / col("LNLSGR")).otherwise(null.cast(Float64)).alias("reserve_loans"), when(col("ASSET") > 0.0).then((400.0 * col("netinc_q")) / col("ASSET")).otherwise(null.cast(Float64)).alias("roa_q"), when((col("ASSET") > 0.0) & (col("asset_lag4") > 0.0)).then(100.0 * ((col("ASSET") / col("asset_lag4")) - 1.0)).otherwise(null.cast(Float64)).alias("asset_growth_yoy"), (((col("failure_date") > col("prediction_as_of")) & (col("failure_date") <= col("prediction_as_of").dt.offset_by(["1y"]).dt.month_end()))).fill_null([false]).strict_cast(Int8).alias("y")] 
+         WITH_COLUMNS:
+         [when(col("report_period_end").dt.quarter() == 1).then(col("NETINC")).otherwise(when(col("prev_year") == col("report_period_end").dt.year()).then(col("NETINC") - col("netinc_prev")).otherwise(null.cast(Float64))).alias("netinc_q")] 
+          LEFT JOIN:
+          LEFT PLAN ON: [col("CERT")]
+            LEFT JOIN:
+            LEFT PLAN ON: [col("CERT"), col("qi")]
+              LEFT JOIN:
+              LEFT PLAN ON: [col("CERT"), col("qi")]
+                 WITH_COLUMNS:
+                 [(((col("report_period_end").dt.year() * 4) + col("report_period_end").dt.quarter().cast(Int32)) - 1).alias("qi"), col("report_period_end").dt.offset_by(["3mo"]).dt.month_end().alias("prediction_as_of")] 
+                   WITH_COLUMNS:
+                   [col("REPDTE").str.strptime(["raise"]).alias("report_period_end")] 
+                    SELECT [col("CERT"), col("REPDTE"), col("ASSET"), col("EQ"), col("NETINC"), col("LNLSGR"), col("NCLNLS"), col("LNATRES")]
+                      Parquet SCAN [<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 other sources]
+                      PROJECT */87 COLUMNS
+                      ESTIMATED ROWS: 1833088
+              RIGHT PLAN ON: [col("CERT"), col("qi")]
+                SELECT [col("CERT"), (col("qi") + 1), col("NETINC").alias("netinc_prev"), col("report_period_end").dt.year().alias("prev_year")]
+                   WITH_COLUMNS:
+                   [(((col("report_period_end").dt.year() * 4) + col("report_period_end").dt.quarter().cast(Int32)) - 1).alias("qi"), col("report_period_end").dt.offset_by(["3mo"]).dt.month_end().alias("prediction_as_of")] 
+                     WITH_COLUMNS:
+                     [col("REPDTE").str.strptime(["raise"]).alias("report_period_end")] 
+                      SELECT [col("CERT"), col("REPDTE"), col("ASSET"), col("EQ"), col("NETINC"), col("LNLSGR"), col("NCLNLS"), col("LNATRES")]
+                        Parquet SCAN [<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 other sources]
+                        PROJECT */87 COLUMNS
+                        ESTIMATED ROWS: 1833088
+              END LEFT JOIN
+            RIGHT PLAN ON: [col("CERT"), col("qi")]
+              SELECT [col("CERT"), (col("qi") + 4), col("ASSET").alias("asset_lag4")]
+                 WITH_COLUMNS:
+                 [(((col("report_period_end").dt.year() * 4) + col("report_period_end").dt.quarter().cast(Int32)) - 1).alias("qi"), col("report_period_end").dt.offset_by(["3mo"]).dt.month_end().alias("prediction_as_of")] 
+                   WITH_COLUMNS:
+                   [col("REPDTE").str.strptime(["raise"]).alias("report_period_end")] 
+                    SELECT [col("CERT"), col("REPDTE"), col("ASSET"), col("EQ"), col("NETINC"), col("LNLSGR"), col("NCLNLS"), col("LNATRES")]
+                      Parquet SCAN [<DATA_ROOT>/data/interim/financials/REPDTE=19840331.parquet, ... 169 other sources]
+                      PROJECT */87 COLUMNS
+                      ESTIMATED ROWS: 1833088
+            END LEFT JOIN
+          RIGHT PLAN ON: [col("CERT")]
+            AGGREGATE[maintain_order: false]
+              [col("failure_date").min()] BY [col("CERT")]
+              FROM
+              SELECT [col("CERT"), col("FAILDATE").str.strptime(["raise"]).alias("failure_date")]
+                FILTER col("RESTYPE") == "FAILURE"
+                FROM
+                  Parquet SCAN [<DATA_ROOT>/data/interim/failures.parquet]
+                  PROJECT */21 COLUMNS
+                  ESTIMATED ROWS: 4117
+          END LEFT JOIN

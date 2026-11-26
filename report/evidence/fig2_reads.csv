@@ -1,0 +1,17 @@
+layout,operation,median_s,bytes,rows_out
+csv,polars_full_read,1.674719,,1682616
+csv,polars_project_6_cols,0.343065,,1682616
+csv,polars_filter_2008_2012_project,0.273448,,157851
+parquet_single_zstd,polars_full_read,0.372055,,1682616
+parquet_single_zstd,polars_project_6_cols,0.016918,,1682616
+parquet_single_zstd,polars_filter_2008_2012_project,0.004528,,157851
+parquet_by_year_zstd,polars_full_read,0.369009,,1682616
+parquet_by_year_zstd,polars_project_6_cols,0.027812,,1682616
+parquet_by_year_zstd,polars_filter_2008_2012_project,0.007877,,157851
+parquet_per_quarter_zstd (main),polars_full_read,0.354572,,1682616
+parquet_per_quarter_zstd (main),polars_project_6_cols,0.067268,,1682616
+parquet_per_quarter_zstd (main),polars_filter_2008_2012_project,0.013374,,157851
+csv,pandas_full_read,7.349158,,1682616
+csv,pandas_project_6_cols,2.319111,,1682616
+parquet_single_zstd,pandas_full_read,0.746742,,1682616
+parquet_single_zstd,pandas_project_6_cols,0.037279,,1682616

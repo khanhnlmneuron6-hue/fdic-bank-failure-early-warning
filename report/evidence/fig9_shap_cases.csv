@@ -1,0 +1,19 @@
+CERT,label,phi_pp
+15426,Problem assets/assets = 16.1,5.6902099999999995
+15426,Δ4q problem assets = 10.7,5.018241
+15426,Tier 1 capital/avg assets = 5.1,4.668416000000001
+15426,ROA 4q = -3.9,3.968231
+15426,Operating income TTM/assets = -3.9,-3.384474
+15426,Other features,9.291843000000007
+8758,Equity/total assets = 3.2,4.817296
+8758,state_npl_stress = -0.20,-0.824962
+8758,cd_assets = 0.00,-0.5045390000000001
+8758,Equity/assets (EWMA) = 4.2,0.412895
+8758,Δ4q problem assets = 4.5,0.306758
+8758,Other features,0.11107
+24735,Δ4q problem assets = -0.02,-0.034022000000000004
+24735,state_npl_stress = 0.02,-0.025966
+24735,Problem assets/assets = 0.04,-0.023435
+24735,cd_assets = 0.17,-0.015086
+24735,funding_cost_ttm_assets_ewma = 0.13,-0.012109
+24735,Other features,-0.05543199999999997

@@ -1,0 +1,1028 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fdicpaper_vi}
+\hypersetup{pdftitle={Pipeline dữ liệu lớn tái lập được cho cảnh báo sớm phá sản ngân hàng},pdfauthor={Nguyễn Lê Nam Khánh}}
+\graphicspath{{figures/}}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{2mm}
+{\fontsize{18}{22}\selectfont\bfseries Pipeline dữ liệu lớn tái lập được\\cho cảnh báo sớm phá sản ngân hàng\par}
+\vspace{2.5mm}
+{\normalsize Bằng chứng từ Call Report của FDIC\par}
+\vspace{5mm}
+{\large Nguyễn Lê Nam Khánh\par}
+\vspace{1.5mm}
+{\normalsize\itshape Trường Đại học Kinh tế Quốc dân, Hà Nội\par}
+\vspace{1.5mm}
+{\normalsize Mã sinh viên: 11230976 \quad·\quad BFT65B Big Data Analytics in Finance \quad·\quad 25/11/2026\par}
+{\small Bản tiếng Việt để duyệt nội dung; bản nộp sẽ dịch sang tiếng Anh\par}
+\vspace{4mm}
+{\bfseries Tóm tắt\par}
+\vspace{1.5mm}
+\begin{minipage}{.93\textwidth}
+\small\setstretch{1.06}\setlength{\parindent}{0pt}
+Với nguồn lực giám sát hữu hạn, nhận diện sớm các ngân hàng có dấu hiệu suy yếu giúp cơ quan quản lý xác định đối tượng cần ưu tiên rà soát, nhưng giá trị của cảnh báo phụ thuộc vào chất lượng dữ liệu và độ tin cậy của quy trình đánh giá. Báo cáo dùng 1,68 triệu bản ghi báo cáo tài chính quý của ngân hàng Mỹ do FDIC công bố, 1984Q1--2026Q2, để xây dựng và đánh giá một quy trình xử lý dữ liệu phục vụ mục đích này. Qua việc so sánh các định dạng lưu trữ và các engine xử lý, Parquet phân vùng theo quý giảm dung lượng từ 1.146 MB xuống 514 MB và Polars thực hiện các phép biến đổi cốt lõi nhanh hơn pandas khoảng 10 lần, đủ để vận hành toàn bộ quy trình trên một laptop; Spark chạy ở chế độ local cho cùng kết quả nhưng chưa nhanh hơn ở quy mô này. EDA ban đầu cho thấy không thể dùng nguyên chuỗi 1984--2025 để huấn luyện: biểu mẫu báo cáo và định nghĩa chỉ tiêu đổi năm 2001, thu nhập được ghi lũy kế từ đầu năm, và phần lớn ngân hàng rời hệ thống vì sáp nhập chứ không vì phá sản. Quy trình xử lý các vấn đề này trước khi dựng panel và áp dụng độ trễ công bố một quý.
+
+Mô hình được huấn luyện trên các quý dự báo 2002--2009, giai đoạn đầu tiên báo cáo theo biểu mẫu thống nhất và có đủ vụ phá sản từ khủng hoảng 2008--2009; ngưỡng cảnh báo được chọn trên năm 2011, và kết quả được đánh giá trên 2013Q1--2025Q2 (78 ngân hàng phá sản). Mô hình kết hợp iterative random forest, logistic regression và XGBoost đạt average precision (AP) 0,296, so với 0,181 của logistic cơ sở dùng bảy chỉ tiêu CAMELS. Với danh sách cảnh báo giới hạn ở 1\% số ngân hàng được chấm điểm mỗi quý, mô hình nhận diện 64 trong 78 ngân hàng phá sản, trung vị khoảng 9 tháng trước ngày phá sản. Khả năng nhận diện giảm rõ sau 2020 khi mô hình dựa chủ yếu vào tín hiệu suy giảm vốn và chất lượng tài sản; trong khi đó, một số ngân hàng đổ vỡ do rút tiền hàng loạt năm 2023 không được đưa vào nhóm rủi ro cao do khác biệt về tính chất. Ngưỡng cảnh báo được chọn theo chi phí và thay đổi theo tỷ lệ tổn thất giả định có thể ngăn được nhờ can thiệp sớm. Qua đó, hệ thống hiện tại phù hợp với vai trò hỗ trợ ưu tiên giám sát.
+\end{minipage}\par
+\vspace{3mm}
+\begin{minipage}{\textwidth}
+\small\setstretch{1.0}\setlength{\parindent}{0pt}
+\textit{Từ khóa:} phá sản ngân hàng; kỹ thuật dữ liệu tài chính; kiểm định theo thời gian; sự kiện hiếm; chi phí cảnh báo.
+\par\vspace{3mm}
+\textbf{Dữ liệu và phạm vi đánh giá}\par\vspace{1.5mm}
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}Y@{}}
+\toprule
+GitHub & Chưa công bố (cần tạo repo công khai trước hạn nộp).\\
+Phương thức thu thập & API công khai FDIC BankFind, tải theo quý có phân trang, thử lại và manifest; ngày tải 06/11/2026.\\
+Phạm vi dữ liệu & Financials 1984Q1--2026Q2: 1.682.616 bản ghi, 170 quý, 95 trường, 24.064 ngân hàng. Failures: 4.117 bản ghi. Institutions: 27.835 bản ghi.\\
+Tập huấn luyện & Quý dự báo 2002Q2--2009Q4: 264.632 quan sát có nhãn, 1.115 quan sát dương, 335 ngân hàng phá sản.\\
+Validation & Các quý dự báo năm 2011: 29.306 quan sát có nhãn, 269 quan sát dương, 117 ngân hàng phá sản.\\
+Test & Quý dự báo 2013Q1--2025Q2: 262.624 quan sát có nhãn (270.399 quan sát có điểm dự báo), 257 quan sát dương, 78 ngân hàng phá sản; kết cục theo dõi đến 30/6/2026.\\
+\bottomrule
+\end{tabularx}
+\end{minipage}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\section{Giới thiệu}
+Trong giám sát ngân hàng, nguồn lực kiểm tra cần được phân bổ theo mức độ rủi ro khác nhau giữa các tổ chức. Một hệ thống cảnh báo sớm hỗ trợ việc này bằng cách xếp hạng ngân hàng theo khả năng suy yếu, để cơ quan giám sát chọn ra một danh sách ưu tiên trước mỗi kỳ. Khó khăn nằm ở việc phá sản ngân hàng là sự kiện hiếm. Trong tập đánh giá 2013--2025 của báo cáo, chưa đến 0,1\% quan sát ngân hàng--quý có nhãn phá sản trong bốn quý tiếp theo. Với tỷ lệ như vậy, một danh sách cảnh báo rộng sẽ tiêu tốn nhiều giờ rà soát mà chỉ chứa ít trường hợp thật sự cần can thiệp, nên giá trị của hệ thống nằm ở chỗ đưa được các trường hợp đó lên đầu một danh sách ngắn.
+
+Vì sự kiện hiếm, mô hình chỉ có đủ trường hợp để học khi dùng một lịch sử quan sát dài. Lịch sử dài lại đi kèm những thay đổi về biểu mẫu báo cáo, định nghĩa chỉ tiêu và cách ghi nhận kế toán, cùng với hàng nghìn ngân hàng rời hệ thống vì những lý do khác phá sản. Khi số trường hợp dương ít, một sai lệch trong cách tính chỉ tiêu hay cách gán nhãn có thể đủ làm lệch tín hiệu mà mô hình học được. Pipeline vì thế phải đáp ứng hai yêu cầu: (1) giữ đúng ý nghĩa kinh tế của từng chỉ tiêu qua các thời kỳ báo cáo, và (2) chỉ dùng thông tin đã công bố tại thời điểm dự báo để tránh rò rỉ thông tin (information leakage). Do dữ liệu giám sát ngân hàng tại Việt Nam không được công bố rộng rãi, báo cáo dùng Call Report và lịch sử phá sản do FDIC công bố để xây dựng và đánh giá quy trình này trong một môi trường có dữ liệu quan sát dài hạn. Báo cáo trả lời ba câu hỏi: lưu và xử lý dữ liệu thế nào trên một laptop, và khi nào cần hạ tầng phân tán (Q1); dữ liệu thô có những vấn đề chất lượng nào và xử lý ra sao để không dùng thông tin tương lai (Q2); đầu ra của pipeline có đủ cho một phép kiểm định trung thực của mô hình cảnh báo sớm hay không (Q3).
+
+Các nghiên cứu trước cung cấp hai cơ sở cho thiết kế này. Thứ nhất, chúng xác lập những chỉ tiêu tài chính phản ánh rủi ro phá sản, và đó cũng là nguồn để dựng các biến của mô hình. Cole và Gunther (1993) \citep{colegunther1993} cho thấy vốn, nợ xấu, lợi nhuận và nguồn vốn kỳ hạn lớn mang tín hiệu về khả năng phá sản; Cole và White (2011) \citep{colewhite2011} kiểm lại các chỉ tiêu này cho đợt phá sản 2009; Các kết quả này là cơ sở để xây dựng tập biến theo khung CAMELS và mô hình logistic cơ sở. Correia, Luck và Verner (2025) \citep{correia2025}, với dữ liệu kéo dài đến 2024, mô tả các ngân hàng sắp phá sản qua lỗ tài sản tăng, khả năng thanh toán xấu đi và phụ thuộc vào nguồn vốn đắt; tuy nhiên, nghiên cứu này chỉ được dùng làm bối cảnh để thảo luận kết quả, không làm căn cứ chọn biến. Thứ hai là phương pháp dự báo và đánh giá. Petropoulos và cộng sự (2020) \citep{petropoulos2020} so sánh random forest với logit và đánh giá trên một giai đoạn sau giai đoạn học, với biến mục tiêu gộp cả các vụ hỗ trợ tài chính. Sự khác biệt trong cách định nghĩa ngân hàng gặp khó khăn ảnh hưởng trực tiếp đến cách diễn giải kết quả dự báo. Báo cáo này giới hạn biến mục tiêu ở sự kiện phá sản trong bốn quý sau quý dự báo, tách riêng các trường hợp sáp nhập và hỗ trợ, nên việc phân loại lý do ngân hàng rời hệ thống trở thành một phần của bài toán dữ liệu.
+
+Dựa trên các cơ sở đó, báo cáo tiếp cận bài toán từ phía dữ liệu đầu vào và có ba đóng góp: (i) một panel ngân hàng--quý dựng theo các quy tắc nhất quán về kế toán, thời điểm dự báo và cách xác định kết cục, kèm các gate tự động kiểm tính đầy đủ, tính đúng thời điểm và tính tái lập; (ii) các phép đo dung lượng, thời gian và bộ nhớ trên Polars, pandas và Spark chạy local, làm căn cứ thảo luận khi nào cần hạ tầng phân tán; (iii) một phép đánh giá giá trị dự báo trong ngân sách cảnh báo hữu hạn và chi phí giám sát, kèm giải trình để chỉ ra loại phá sản mà chỉ báo kế toán nhận diện được và loại chúng bỏ sót. Hình~\ref{fig:architecture} tóm tắt kiến trúc pipeline; các phần tiếp theo lần lượt trình bày thu thập và lưu trữ, chất lượng dữ liệu và dựng panel, hiệu quả tính toán, xây dựng biến, và kiểm định mô hình.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig0_architecture.pdf}
+\caption{Kiến trúc pipeline và vị trí các nhóm gate}\label{fig:architecture}
+\papernotes{Mỗi lớp ghi kết quả ra đĩa và được kiểm trước khi lớp sau đọc; chi tiết các gate ở Bảng~\ref{tab:gates}.}
+\end{figure}
+
+\section{Thu thập và lưu trữ}\label{sec:storage}
+\subsection{Nguồn dữ liệu và kiểm tra đầy đủ}
+Dữ liệu được tải từ API công khai BankFind của FDIC \citep{fdicapi} ngày 06/11/2026, theo đúng phạm vi đề bài: ``Financials của mọi ngân hàng từ 1984Q1 đến 2026Q2, cùng toàn bộ bảng Failures và Institutions''. Bộ tải gọi API theo từng quý báo cáo với danh sách 95 trường cố định, lấy lần lượt các trang trong quý và thử lại khi kết nối lỗi. Với mỗi quý báo cáo, bộ tải lưu phản hồi gốc dạng JSON nén, dữ liệu đã định kiểu dạng Parquet và một manifest ghi danh sách trường, tổng số dòng API trả về và SHA-256 của hai file. Cấu trúc này cho phép nhận ra các quý đã tải hoàn chỉnh và tiếp tục quá trình thu thập nếu bị gián đoạn.
+
+Phép kiểm đầy đủ đối chiếu từng quý với manifest. Cả 170 quý có số dòng bằng tổng API báo, không có khóa (CERT, REPDTE) trùng, không có CERT trống và SHA của file định kiểu khớp manifest. Hai bảng nhỏ cũng khớp tổng API: Failures 4.117 bản ghi, Institutions 27.835 bản ghi. Các kết quả này mô tả bản lưu ngày 06/11/2026. FDIC có thể sửa số liệu về sau, nên một lần tải mới có thể khác ở các giá trị đã được sửa.
+
+Danh sách 95 trường được chọn để phủ các nhóm chỉ tiêu mà nghiên cứu về phá sản ngân hàng Mỹ dùng làm tín hiệu rủi ro theo khung CAMELS: vốn, chất lượng tài sản, lợi nhuận, thanh khoản và nguồn vốn, và cơ cấu cho vay \citep{colegunther1993,colewhite2011,jingfang2018,clearyhebb2016}, cùng các trường phục vụ đối soát (tổng nợ, các tỷ lệ FDIC tính sẵn, bản quý của thu nhập) và mô tả ngân hàng (lớp ngân hàng, mã biểu mẫu, ngày thành lập, bang). Panel và mô hình dùng 50 trường; các trường còn lại phục vụ báo cáo chất lượng ở Mục~\ref{sec:quality}.
+
+\subsection{Thiết kế lưu trữ}
+Lớp thô giữ nguyên phản hồi API để mọi giá trị dẫn xuất truy ngược được về đầu vào. Lớp phân tích là Parquet định kiểu, phân vùng theo quý báo cáo (\texttt{REPDTE=yyyymmdd}), nén Zstd. Parquet lưu theo cột và ghi thống kê min/max cho từng khối dòng, nên truy vấn chỉ đọc các cột cần dùng và bỏ qua các khối nằm ngoài điều kiện lọc \citep{parquet}. Phân vùng theo quý khớp với đơn vị tải, nên mỗi quý có thể được tải lại, kiểm hash và thay thế riêng.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Schema, phân vùng và nén của các lớp lưu trữ}\label{tab:schema}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.16\linewidth}L{.20\linewidth}L{.20\linewidth}L{.38\linewidth}@{}}
+\toprule
+Lớp & Định dạng, nén & Phân vùng & Schema\\
+\midrule
+Raw & JSON Lines, gzip; manifest SHA-256 & 170 file theo quý (Financials); 1 file mỗi bảng nhỏ & Phản hồi API nguyên văn\\
+Typed Financials & Parquet, Zstd & \texttt{REPDTE=yyyymmdd}, hai file mỗi quý & 95 trường: file chính 87 cột (CERT Int64; REPDTE, BKCLASS, STNAME, CB String; 82 trường số Float64, nghìn USD hoặc \%), file thứ hai 8 trường cùng CERT, REPDTE, ASSET để kiểm cùng phiên bản\\
+Typed Failures & Parquet, Zstd & 1 file & 21 cột, 4.117 sự kiện (CERT, FAILDATE, RESTYPE, COST)\\
+Typed Institutions & Parquet, Zstd & 1 file & 152 cột, 27.835 tổ chức (ảnh chụp tại ngày tải)\\
+Panel & Parquet, Zstd & 1 file & 635.384 quan sát ngân hàng--quý dự báo, 38 cột\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Kiểu dữ liệu đọc từ schema Parquet thực tế. Nguồn: \evidence{data/interim/}, \evidence{data/processed/panel.parquet}, \evidence{data/manifests/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Dung lượng và thời gian đọc theo layout lưu trữ, file Financials chính của mọi quý, 1.682.616 dòng $\times$ 87 cột}\label{tab:storage}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Layout & MB & \makecell[r]{pandas\\đọc hết (s)} & \makecell[r]{pandas\\6 cột (s)} & \makecell[r]{Polars lọc 2008--12,\\6 cột (s)}\\
+\midrule
+CSV & 1.146 & 7,349 & 2,319 & 0,273\\
+CSV nén gzip & 468 & -- & -- & --\\
+Parquet một file, Snappy & 564 & -- & -- & --\\
+Parquet một file, Zstd & 410 & 0,747 & 0,037 & 0,005\\
+Parquet theo năm, Zstd & 412 & -- & -- & 0,008\\
+Parquet theo quý, Zstd (bản dùng chính) & 514 & -- & -- & 0,013\\
+JSON nén từ API (lớp thô) & 637 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{MB thập phân. Thời gian là trung vị 3 lần chạy, bộ nhớ đệm ấm. Dấu -- là phép đo không chạy cho layout đó. Ghi CSV gzip mất 47,1 giây so với 0,46 giây cho Parquet Zstd. Nguồn: \evidence{outputs/storage/benchmark.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Bảng~\ref{tab:storage} so các layout trên cùng file Financials chính của mọi quý (87 cột). Mỗi phép đọc lấy trung vị ba lần chạy trên cùng một máy. Vì đo khi bộ nhớ đệm của hệ điều hành đã nạp sẵn dữ liệu (warm cache), thời gian ghi chủ yếu phản ánh tốc độ ghi vào bộ nhớ, không phải tốc độ ghi xuống đĩa.
+
+Parquet Zstd dạng một file có dung lượng bằng khoảng 36\% CSV, và rút thời gian pandas đọc sáu cột từ 2,319 giây xuống 0,037 giây, vì định dạng theo cột cho phép bỏ qua bước phân tích cú pháp mọi dòng và mọi cột. Với phép lọc 2008--2012, thống kê theo khối dòng giúp Polars đọc Parquet trong 0,005 giây, so với 0,273 giây trên CSV. Layout phân vùng theo quý (khoảng 45\% CSV) tốn thêm khoảng 25\% dung lượng so với một file, do mỗi file có metadata và từ điển nén riêng; đổi lại, nó cho phép tải tiếp, kiểm hash và thay thế dữ liệu theo từng kỳ báo cáo, nên được giữ làm bản chính.
+
+\subsection{Gate kiểm tra theo ba lớp của pipeline}\label{sec:gates}
+Pipeline được chia thành ba lớp, và mỗi lớp có gate riêng chạy ngay sau bước nó bảo vệ (Bảng~\ref{tab:gates}). Khi một gate báo FAIL, notebook dừng tại đó, nên lỗi được khoanh vào đúng lớp và đúng bước phát sinh thay vì lan sang kết quả mô hình. Các mục sau dẫn chiếu tới gate tương ứng khi trình bày từng bước.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Mười gate an toàn theo ba lớp của pipeline}\label{tab:gates}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.19\linewidth}L{.05\linewidth}L{.37\linewidth}L{.33\linewidth}@{}}
+\toprule
+Lớp & Gate & Kiểm tra & Chạy ngay sau\\
+\midrule
+1. Thu thập và lưu trữ & 1 & Đủ 170 quý, số dòng bằng tổng API, SHA-256 khớp; phép thử sửa và xóa file kích hoạt đúng hành động tải lại & Bước tải (Mục~\ref{sec:storage})\\
+\addlinespace[2pt]
+2. Panel và biến & 2 & Sửa một báo cáo về sau không làm đổi đầu vào của dự báo trước đó & Dựng panel (Mục~\ref{sec:quality})\\
+ & 3 & Polars, pandas và Spark cho cùng kết quả trên chuỗi đại diện & Đo hiệu năng (Mục~\ref{sec:processing})\\
+ & 4 & Tiền xử lý và chọn biến chỉ học trên train, kể cả trong từng fold & Huấn luyện (Mục~\ref{sec:features})\\
+\addlinespace[2pt]
+3. Mô hình và đánh giá & 5 & Cấu hình, bộ biến, trọng số và ngưỡng trùng bản khóa & Trước khi đánh giá test\\
+ & 6 & Tách thời gian và chân trời nhãn đúng thiết kế & Sau khi chấm test\\
+ & 7 & Logistic MLlib khớp scikit-learn & Benchmark (Mục~\ref{sec:models})\\
+ & 8 & Ngưỡng chi phí chỉ chọn trên validation & Phân tích chi phí\\
+ & 9 & Điểm tăng khi vốn giảm (stress vốn) & Chẩn đoán\\
+ & 10 & Panel, dự báo validation, điểm test và phụ lục tái tạo đúng mốc tham chiếu & Cuối notebook\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Đánh số gate theo thứ tự chạy trong notebook; cuối notebook, cả mười gate được chạy lại và tổng hợp. Code: \evidence{src/gates.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\section{Chất lượng dữ liệu và dựng panel}\label{sec:quality}
+\subsection{Khám phá dữ liệu ban đầu}\label{sec:eda}
+Trước khi làm sạch, báo cáo khám phá toàn bộ 170 quý để trả lời ba câu hỏi: dữ liệu có những vấn đề gì cần xử lý, giai đoạn nào dùng được để huấn luyện, và có bao nhiêu vụ phá sản ở mỗi giai đoạn để chia tập. Số ngân hàng nộp báo cáo giảm đều từ 17.930 năm 1984 xuống 4.313 năm 2026, nên quy mô panel mỗi quý thay đổi gần bốn lần trong chuỗi.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{eda_events.pdf}
+\caption{Phá sản theo năm và ngân hàng rời panel theo lý do, 1984--2025}\label{fig:eda_events}
+\papernotes{(A) Số vụ RESTYPE = FAILURE theo năm của ngày phá sản, tô màu theo vai trò của năm trong thiết kế chia tập; số trên cột là tổng của giai đoạn. (B) Ngân hàng rời panel theo năm của báo cáo cuối, phân loại theo các bảng Failures và Institutions (Mục~\ref{sec:labels}). Nguồn: \evidence{report/evidence/eda\_events.csv}.}
+\end{figure}
+
+Phá sản tập trung ở hai đợt (Hình~\ref{fig:eda_events}A): 2.241 vụ trong 1984--1993 và một đợt 2008--2014; giữa và sau hai đợt, phá sản rất hiếm (Bảng~\ref{tab:eda_failures}). Mỗi năm có hàng trăm ngân hàng rời panel, phần lớn do sáp nhập hoặc mua lại (15.869 trong 19.751 ngân hàng rời panel; Hình~\ref{fig:eda_events}B), nên ngừng báo cáo không thể dùng làm dấu hiệu phá sản; Mục~\ref{sec:labels} phân loại lý do rời panel trước khi gán nhãn.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Số vụ phá sản theo giai đoạn và vai trò trong thiết kế chia tập}\label{tab:eda_failures}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Năm phá sản & Số vụ & Vai trò\\
+\midrule
+1984--1993 & 2.241 & Biểu mẫu cũ (032/033/034, TFR); chỉ dùng làm lịch sử cho biến trễ\\
+1994--2001 & 52 & Biểu mẫu cũ; chỉ dùng làm lịch sử\\
+2002--2009 & 186 & Giai đoạn huấn luyện (quý dự báo 2002Q2--2009Q4)\\
+2010 & 157 & Khoảng trống để nhãn train đủ kỳ quan sát (vẫn là nhãn của dự báo 2009)\\
+2011 & 92 & Validation\\
+2012 & 51 & Khoảng trống\\
+2013--2019 & 67 & Test\\
+2020--2025 & 13 & Test\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Đếm sự kiện RESTYPE = FAILURE theo năm của ngày phá sản. Vì nhãn xét phá sản trong bốn quý sau ngày dự báo, số ngân hàng phá sản trong từng tập (335 train, 117 validation, 78 test) gồm cả các vụ của năm kế tiếp. Nguồn: \evidence{data/interim/failures.parquet}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{eda_quality.pdf}
+\caption{Vấn đề theo trường dữ liệu và cơ cấu biểu mẫu báo cáo, 1984--2026}\label{fig:eda_missing}
+\papernotes{(A) Trong 81 trường số của file Financials chính, số trường có tỷ lệ thiếu trên 50\% (chưa được báo cáo), từ 0,5\% đến 50\%, và số trường có giá trị âm trong 24 khoản mục không thể âm, theo giai đoạn. (B) Tỷ trọng báo cáo theo mã biểu mẫu CALLFORM mỗi năm. Bảng chi tiết theo trường ở Phụ lục~\ref{app:profiles}. Nguồn: \evidence{report/evidence/eda\_quality.csv}.}
+\end{figure}
+
+Chất lượng dữ liệu cải thiện rõ theo thời gian (Hình~\ref{fig:eda_missing}A). Trong 1984--1993 có 8 trường chưa được báo cáo và 21 trường thiếu một phần; từ 2002 không còn trường nào thiếu quá 50\%. Năm trường còn thiếu một phần trong 2002--2009 (LNREAG, SCHF, SCAA, DDT, NTRTIME) chỉ thiếu ở báo cáo TFR của tổ chức tiết kiệm; các báo cáo theo biểu mẫu khác không có trường nào thiếu quá 0,5\%. Giá trị âm ở khoản mục không thể âm xuất hiện ở mọi giai đoạn nhưng ít (ví dụ 232 dòng SCHA và 88 dòng ORE trong 2002--2009) và được xử lý theo từng trường ở Mục~\ref{sec:quality_rules}.
+
+Phần lịch sử dùng để huấn luyện được chọn theo mức đồng nhất về định nghĩa và độ phủ của các trường mà panel dùng. Lịch sử dài cho nhiều vụ phá sản hơn, nhưng không phải mọi quan sát lịch sử đều mang cùng một định nghĩa tài chính. Năm 2001, ngân hàng thương mại chuyển từ biểu mẫu 032/033/034 sang 031/041 (Hình~\ref{fig:eda_missing}B), kèm việc chuẩn hóa lại các nhóm dư nợ, và trong giai đoạn chuyển tiếp đến hết năm 2001, FDIC cho phép một số ngân hàng báo cáo gần đúng ở vài phụ biểu \citep{fdicrc2002}. Tổ chức tiết kiệm vẫn nộp TFR đến năm 2011, nhưng trong 2002--2011 không trường nào mà panel dùng bị thiếu ở báo cáo TFR. Kết hợp với Bảng~\ref{tab:eda_failures}, giai đoạn huấn luyện bắt đầu từ quý dự báo 2002Q2 (báo cáo 2002Q1), quý đầu tiên sau giai đoạn chuyển tiếp, và giai đoạn 2002--2009 có đủ vụ phá sản từ khủng hoảng 2008--2009 để mô hình học. Các báo cáo trước 2002 chỉ dùng làm lịch sử cho lag, thay đổi bốn quý và trung bình trượt, với cùng các quy tắc làm sạch và chỉ khi các quý liền kề có báo cáo. Năm 2011 có 92 vụ phá sản, đủ để kiểm tra cấu hình và chọn ngưỡng; giai đoạn 2013--2025Q2 có 80 vụ, vượt mức tối thiểu 50 vụ của đề và phủ cả thời kỳ yên ổn lẫn các vụ năm 2023.
+
+Hai phát hiện về thời gian quyết định cách dựng biến. Thứ nhất, thu nhập và chi phí được báo cáo lũy kế từ đầu năm: trung vị thu lãi trên tài sản tăng từ khoảng 1,8\% ở Q1 lên 6,9\% ở Q4, nên dùng thẳng các trường này sẽ làm quý 4 luôn trông ``lãi'' hơn quý 1; chúng phải được quy đổi về số quý (Mục~\ref{sec:quality_rules}). Thứ hai, nhiều ngân hàng phá sản chỉ vài tuần đến vài tháng sau ngày chốt báo cáo cuối cùng, trong đó 690 vụ xảy ra trong vòng 30 ngày, khi báo cáo của quý đó còn chưa đến hạn nộp; thông tin tại ngày dự báo vì vậy phải trễ so với ngày chốt sổ (Mục~\ref{sec:timing}). Các vấn đề phát hiện ở đây được xử lý ở các mục tiếp theo.
+
+\subsection{Đánh giá chất lượng và làm sạch theo kế toán}\label{sec:quality_rules}
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Các vấn đề chất lượng chính, bằng chứng và cách xử lý}\label{tab:quality}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.25\linewidth}L{.38\linewidth}L{.33\linewidth}@{}}
+\toprule
+Vấn đề & Bằng chứng & Xử lý\\
+\midrule
+Thu nhập báo cáo lũy kế từ đầu năm (YTD) & Hướng dẫn FFIEC Schedule RI \citep{ffiec}; số quý suy ra từ YTD khớp trường quý NETINCQ do FDIC công bố độc lập ở 99,68\% trong 685.934 bản ghi 2001Q1--2025Q1 (sai khác $\le$ 1 nghìn USD) & Quý 1 = YTD; quý 2--4 = YTD$_t$ $-$ YTD$_{t-1}$, chỉ khi cùng CERT, cùng năm, quý liền kề \citep{bankfindhelp}\\
+Giá trị lũy kế bị gián đoạn giữa năm & 277 quý INTINC/EINTEXP âm ở 251 ngân hàng; YTD tụt dưới 50\% quý trước & Không trừ qua điểm gián đoạn; quý đó bị đánh dấu và các biến bốn quý chứa nó để trống\\
+Hai quý 1985-06-30 và 1985-09-30 trùng lặp bất thường & 49 trường trùng 100\% trên 17.853 CERT (đối chứng 0,01--0,4\%) & Các trường tiền tệ của quý 1985-06-30 không dùng làm đầu vào; nằm ngoài lịch sử mô hình dùng\\
+Vốn chủ sở hữu âm, nợ phải trả vượt tổng tài sản & 15.410 dòng vốn âm, nhất quán kế toán & Giữ nguyên, là tín hiệu kiệt quệ\\
+Giá trị âm ở khoản mục có số dư không âm & 2.362 dòng ở 921 CERT trên toàn 1984--2026 (ORE, SCHA, DEPUNINS, \ldots); 140 dòng trong các báo cáo mô hình dùng & ORE, CHBAL, SC, INTAN đặt về 0; LNATRES âm làm tỷ lệ dự phòng để trống; trường không dùng giữ nguyên (xem đoạn dưới)\\
+Mẫu số $\le$ 0 hoặc rất nhỏ & ROE tới 354.658\%, LNLSDEPR tới 2,1 $\times$ 10$^7$\% trong tỷ lệ FDIC & Tự tính tỷ lệ từ trường gốc; trả null khi mẫu $\le$ 0; cap theo phân vị học trên train\\
+Thiếu theo thời kỳ và chế độ báo cáo & Biểu mẫu TFR 100 thiếu SCHF/SCAA/ASSTLT ở 26.155 dòng; RBCRWAJ trống ở 35--39\% ngân hàng từ 2020 do khung CBLR \citep{cblr} & Giữ null; không dùng tỷ lệ vốn theo rủi ro; điền LOCF $\le$ 4 quý rồi KNN trong fold\\
+Thay đổi định nghĩa tiền gửi không bảo hiểm & Trung vị tỷ trọng giảm từ 21,4\% xuống 10,4\% ở 2009Q3 khi hạn mức 250 nghìn USD vào báo cáo \citep{fdicfil2009}; tăng 3,2 điểm \% ở 2013Q1 & Loại tỷ trọng tiền gửi không bảo hiểm khỏi tập biến ứng viên\\
+Khoảng trống trong chuỗi quý & 33 khoảng trống ở 32 CERT & Lag và thay đổi tính theo quý lịch, không nội suy\\
+Không có lịch sử các phiên bản báo cáo & API trả giá trị hiện hành, có thể đã được sửa & Giới hạn của báo cáo; độ trễ một quý không khắc phục được\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Số đếm trên báo cáo thuộc giai đoạn phát triển, trừ khi ghi khác. Nguồn: \evidence{outputs/quality/issue_summary.csv}, \evidence{outputs/quality/report.txt}, \evidence{src/panel.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Các phép kiểm ở Mục~\ref{sec:storage} xác nhận dữ liệu được thu thập đầy đủ so với nguồn FDIC, nhưng chưa nói gì về tính hợp lệ của các giá trị được báo cáo. Trong một chuỗi bốn thập kỷ, một thay đổi bất thường có thể phản ánh sự suy giảm tài chính thật, một sai sót dữ liệu, hoặc một thay đổi trong quy định báo cáo, và mỗi trường hợp cần cách xử lý khác nhau. Để phân biệt chúng, pipeline kiểm tra phân phối của từng trường qua 170 quý (tỷ lệ thiếu, tỷ lệ số 0, P10, trung vị, P90 và thay đổi so với quý trước; Bảng~\ref{tab:missing_period}, Phụ lục~\ref{app:profiles}) và chạy các quy tắc kiểm tra kế toán trên từng bản ghi. Thống kê được tính cho 95 trường nguồn và 64 biến dẫn xuất (63 biến ứng viên của mô hình cộng tỷ trọng tiền gửi không bảo hiểm, biến bị loại ở Mục~\ref{sec:features}). Quy tắc xử lý được đặt sau khi đối chiếu bất thường với tài liệu FDIC/FFIEC và kiểm tra các bản ghi liên quan. Bảng~\ref{tab:quality} tóm tắt các vấn đề ảnh hưởng tới thời điểm thông tin hoặc tới các biến của mô hình.
+
+Các vấn đề trong Bảng~\ref{tab:quality} phát sinh từ ba nguồn khác nhau. (1) Nguồn thứ nhất là cách ghi nhận kế toán: thu nhập được báo cáo lũy kế từ đầu năm, và nếu số lũy kế hay các điểm gián đoạn giữa năm bị xử lý sai thì sẽ tạo ra thu nhập quý không có thật. (2) Nguồn thứ hai là thay đổi quy định báo cáo. Tỷ trọng tiền gửi không bảo hiểm có trung vị giảm từ 21,4\% xuống 10,4\% ngay quý 2009Q3, khi hạn mức bảo hiểm 250 nghìn USD được đưa vào báo cáo. Nếu dùng chỉ tiêu này trực tiếp, mô hình sẽ thấy nguồn vốn của các ngân hàng "an toàn hơn" chỉ vì định nghĩa đổi, nên chỉ tiêu này bị loại khỏi tập biến ứng viên. (3) Nguồn thứ ba là giá trị không hợp lệ, cần tách khỏi hai loại giá trị dễ bị gộp chung với nó: số 0 thật (ngân hàng không vay liên ngân hàng) và giá trị không xác định (mẫu số bằng 0). Gộp giá trị không xác định thành 0 sẽ làm sai lệch tỷ lệ ở các ngân hàng nhỏ hoặc kiệt quệ, nên pipeline tự tính mọi tỷ lệ từ trường gốc, để trống khi mẫu số không dương, và chỉ dùng tỷ lệ tính sẵn của FDIC để đối soát. Ngược lại, vốn chủ sở hữu âm là bất thường thống kê nhưng là tín hiệu kinh tế thật, nên được giữ nguyên.
+
+Với số dư âm, việc đặt về 0 là một quy ước làm sạch dạng chặn dưới tại 0 (floor clipping), không phải kết luận kế toán. Trong các báo cáo 2001--2025 mà mô hình dùng, quy ước này chạm tới 136 dòng: 113 dòng ORE với trung vị giá trị âm chỉ 0,008\% tổng tài sản, cùng 2 dòng CHBAL, 11 dòng SC và 10 dòng INTAN. Phần lớn là sai lệch nhỏ quanh 0, nhưng có trường hợp lớn, như một giá trị SC âm tương đương 44\% tổng tài sản; thay các giá trị này bằng 0 là quy ước của pipeline, không phải sự khôi phục giá trị kế toán thật. Với các trường cho vay, giá trị âm không được đặt về 0 mà làm tỷ lệ liên quan để trống, rồi được điền như giá trị thiếu. Trong cùng các báo cáo, nợ xấu, dư nợ gộp và vay khác không có dòng âm nào, còn dự phòng có 4 dòng âm, nên quy tắc này chỉ chạm tới 4 bản ghi. Hồ sơ trước và sau làm sạch của các trường chính ở Bảng~\ref{tab:field_ba} (Phụ lục~\ref{app:profiles}).
+
+\subsection{Tập ngân hàng được dự báo, kết cục và nhãn}\label{sec:labels}
+Việc xây dựng nhãn trả lời hai câu hỏi khác nhau. Tại ngày dự báo, ngân hàng nào còn thuộc đối tượng cần chấm điểm? Và sau bốn quý, điều gì đã xảy ra với ngân hàng đó? Một ngân hàng ngừng xuất hiện trong Financials không có nghĩa là đã phá sản, nó có thể đã sáp nhập, được hỗ trợ tài chính hoặc đóng cửa tự nguyện. Nếu gộp các sự kiện này, biến mục tiêu sẽ không còn đo đúng loại rủi ro mà hệ thống cần dự báo. Pipeline vì vậy phân loại lý do ngừng báo cáo của từng ngân hàng từ bảng Failures và Institutions, theo trường RESTYPE và bên kế nhiệm ULTCERT \citep{bankfindhelp} (Bảng~\ref{tab:exits}). Trường \texttt{ACTIVE} của Institutions là trạng thái tại ngày tải, nên không được dùng để suy trạng thái quá khứ. Trạng thái của ngân hàng tại mỗi ngày dự báo được xác định theo ngày hiệu lực của các sự kiện lịch sử: sự kiện xảy ra sau ngày dự báo không được dùng để loại ngân hàng khỏi tập chấm điểm.
+
+Kết quả EDA ở Bảng~\ref{tab:exits} cho thấy sáp nhập là cách rời panel phổ biến nhất: 15.869 ngân hàng có bên kế nhiệm, so với 2.839 ngân hàng phá sản. Nếu suy ra phá sản từ việc ngừng báo cáo, phần lớn nhãn dương sẽ là sáp nhập. Nhãn vì vậy được dựng từ lịch sử sự kiện của từng ngân hàng, không từ thời điểm ngân hàng biến mất khỏi Financials. Với ngân hàng $i$ tại quý dự báo $q$,
+\begin{equation}
+y_{i,q}=\begin{cases}1, & \text{ngân hàng phá sản trong } (q,\ q+4\ \text{quý}] \text{ và không có hỗ trợ trước đó},\\ 0, & \text{không phá sản và còn báo cáo ở cuối chân trời},\\ \text{không có nhãn}, & \text{trường hợp còn lại},\end{cases}\label{eq:label}
+\end{equation}
+với nhãn chỉ dùng các sự kiện đến ngày cắt của từng tập (31/12/2010 cho train, 31/12/2012 cho validation, 30/6/2026 cho test). Quan sát có $y=1$ gọi là quan sát dương; một ngân hàng phá sản tạo ra tối đa bốn quan sát dương, ứng với bốn quý dự báo trước sự kiện. Quan sát của ngân hàng sáp nhập hoặc ngừng báo cáo giữa chừng không có nhãn, vì kết cục bốn quý của chúng không quan sát được đến cuối chân trời trên cùng CERT. Đề bài chỉ quy định sáp nhập không phải phá sản; một cách đọc trực tiếp khác là gán 0 cho ngân hàng sáp nhập mà không phá sản trong chân trời. Cách để trống nhãn giữ AP và Brier trên các kết cục đã xác nhận nhưng thu hẹp tập có nhãn, và nếu ngân hàng sáp nhập khác biệt có hệ thống với ngân hàng còn hoạt động thì có thể gây sai lệch chọn mẫu; báo cáo chưa kiểm độ nhạy theo cách gán nhãn này.
+
+Tại ngày dự báo, cơ quan giám sát chưa biết ngân hàng nào sẽ sáp nhập hay ngừng báo cáo về sau. Vì vậy mọi ngân hàng đủ điều kiện vẫn được xếp hạng, kể cả khi kết cục của chúng sau đó không xác nhận được. Các quan sát không nhãn không được dùng để tính AP và Brier score, nhưng vẫn có mặt trong danh sách cảnh báo và tiêu tốn ngân sách rà soát. Trên test, tập dự báo gồm 274.043 quan sát. Trong đó, 270.399 quan sát có điểm của cả ba thành phần mô hình (tập chấm điểm chung); 3.644 quan sát còn lại vẫn thiếu đầu vào sau bước điền nên iRF hoặc logistic không chấm được. Tập chấm điểm chung gồm 262.624 quan sát có nhãn, dùng cho AP và các chỉ số cần kết cục, và 7.775 quan sát không nhãn, chỉ tham gia xếp hạng. Việc giới hạn trên tập chấm điểm chung không làm mất quan sát dương nào.
+
+\subsection{Tính sẵn có của thông tin theo thời điểm}\label{sec:timing}
+Ngày kết thúc kỳ kế toán không trùng với thời điểm báo cáo tài chính có sẵn cho cơ quan giám sát. Do không có dữ liệu về ngày nộp thực tế của từng báo cáo, báo cáo áp dụng một quy ước: báo cáo của quý $r$ chỉ được dùng cho dự báo tại cuối quý $r+1$ (\texttt{prediction\_as\_of} = cuối quý báo cáo + 3 tháng). Cách làm này theo nguyên tắc chỉ dùng tập thông tin đã có tại thời điểm dự báo của Lang, Peltonen và Sarlin (2018) \citep{lang2018}, nghiên cứu trễ các chỉ báo ngành ngân hàng một quý và số liệu báo cáo tài chính quý hai quý để phản ánh độ trễ công bố. Ví dụ, báo cáo kết thúc 31/3/2008 được dùng cho dự báo ngày 30/6/2008, và nhãn của dự báo đó xét phá sản trong bốn quý sau ngày 30/6/2008. Đây là một phép xấp xỉ đúng thời điểm dựa trên độ trễ một quý, không phải panel đúng thời điểm hoàn toàn: dữ liệu tải tháng 11/2026 là bản đã sửa, nên có thể chứa các lần điều chỉnh sau ngày dự báo. Mọi dữ liệu có ngày báo cáo được ghép theo \texttt{report\_period\_end}, không theo ngày dự báo. Dữ liệu FDIC là phiên bản hiện hành tại ngày tải, không phải lịch sử các phiên bản đã công bố trong quá khứ. Độ trễ một quý hạn chế việc dùng báo cáo chưa đến kỳ công bố, nhưng không loại được ảnh hưởng của các điều chỉnh số liệu thực hiện về sau.
+
+Tính hợp lệ theo thời gian được kiểm ở cả giai đoạn dựng biến và giai đoạn đánh giá mô hình, theo các kịch bản rò rỉ do thời điểm và do tiền xử lý trong tổng quan của Sasse và cộng sự (2025) \citep{sasse2025}, qua ba phép kiểm. (1) Ở giai đoạn dựng biến, một gate kiểm xem thay đổi trong một báo cáo về sau có ảnh hưởng tới các dự báo trước đó hay không: nhân đôi ASSET trong báo cáo 30/6/2008 của CERT 14 làm tăng trưởng tài sản bốn quý tại ngày dự báo 30/9/2008, dự báo dùng báo cáo đó, đổi từ 36,7\% thành 173,5\%, trong khi mọi biến đầu vào của các dự báo đến 31/3/2008 giữ nguyên. Một phép kiểm bổ sung phủ nhiều ngân hàng và mọi loại biến cùng lúc: dựng lại panel và mọi biến chỉ từ các báo cáo đến 30/9/2011, rồi so với bản dựng trên lịch sử đầy đủ ở 332.518 quan sát dự báo đến 31/12/2011 (10.466 ngân hàng, 78 cột); hai bản trùng khớp hoàn toàn. Khi nhân đôi ASSET ở báo cáo 30/9/2011 chỉ trong bản đầy đủ, phép so sánh phát hiện 38 cột khác nhau ở ngày dự báo 31/12/2011 trong khi mọi dự báo trước đó giữ nguyên, nên phép kiểm có khả năng bắt lỗi. (2) Trong huấn luyện, ranh giới thời gian được kiểm bằng assert: mỗi fold tiến chỉ học trên nhãn đã đủ kỳ quan sát trước ngày dự báo đầu tiên của phần được đánh giá, và quan sát tham chiếu dùng để điền thiếu (donor KNN) không muộn hơn quan sát huấn luyện cuối cùng. (3) Cuối cùng, trước khi tổng hợp kết quả, pipeline kiểm sự nhất quán giữa biến, nhãn và điểm: nhãn phải khớp đúng thứ tự (ngày dự báo, CERT) của quan sát đầu vào, và điểm dựng lại của mỗi thành phần phải khớp điểm đã lưu đến $10^{-12}$. Phép kiểm cuối bảo đảm tính toàn vẹn của pipeline. Các phép kiểm (1) và (2) thuộc gate 2 và gate 4 ở Bảng~\ref{tab:gates}.
+
+Các quy tắc trên xác định những phép biến đổi cần để dựng panel; phần tiếp theo đo chi phí tính toán của một chuỗi biến đổi đại diện, để xem khối lượng dữ liệu báo cáo quý có cần hạ tầng xử lý phân tán hay không.
+
+\section{Xử lý quy mô lớn}\label{sec:processing}
+\subsection{Thiết kế tính toán và kế hoạch thực thi của Polars}
+Việc dựng panel gồm bốn nhóm thao tác: (1) tính toán trên từng quan sát, (2) truy xuất lịch sử của cùng ngân hàng, (3) ghép với bảng sự kiện, và (4) tổng hợp theo thời gian. Để so sánh các engine, báo cáo chọn một chuỗi biến đổi đại diện cho cả bốn nhóm và chạy trên cùng bộ dữ liệu: chuyển thu nhập lũy kế về số quý, lấy giá trị cùng ngân hàng ở quý lịch trước, tính các tỷ lệ, ghép ngày phá sản để tạo nhãn, và tổng hợp theo quý. Chuỗi này là phiên bản rút gọn: nhãn chỉ xét phá sản trong một năm, không tách quan sát không có nhãn, và không gồm toàn bộ bước dựng biến hay huấn luyện. Chuỗi được viết thành truy vấn lazy trong Polars, cho phép engine xem toàn bộ kế hoạch tính toán trước khi chạy: \texttt{scan\_parquet} chỉ tạo kế hoạch, và việc thực thi diễn ra ở \texttt{collect()} \citep{polars}. Cách này hợp với workload FDIC vì mỗi phép tính chỉ cần một phần nhỏ trong 95 trường, và nhiều bước đọc lại cùng một bảng báo cáo. Kế hoạch đã tối ưu cho thấy ba cơ chế giảm chi phí: giảm lượng dữ liệu cần đọc bằng projection pushdown (chỉ 4 trong 87 cột của file chính được đọc, \texttt{PROJECT 4/87 COLUMNS}); giảm số quan sát phải xử lý bằng predicate pushdown (điều kiện lọc bảng Failures được đẩy xuống lúc đọc); và tránh tính lặp phần chung bằng một nút \texttt{CACHE} được dùng lại cho các phép ghép lag. Kế hoạch cho thấy việc dùng lại này được lập kế hoạch; nó không phải phép đo số lần quét file vật lý. Trong cách triển khai được đo, Polars tối ưu đồng thời nhiều bước trước khi chạy, còn chuỗi pandas thực hiện từng bước ngay khi gọi (eager) và có thể tạo các bảng trung gian.
+
+\subsection{So sánh với pandas và Spark}
+Ba engine thực hiện cùng chuỗi trên cùng 1.682.616 dòng; mỗi phép đo là trung vị ba lần chạy. Để hạn chế ảnh hưởng của chi phí khởi động JVM và của việc dùng lại kết quả trung gian, Spark được khởi động và chạy làm nóng một lần trước khi đo, rồi tạo một kế hoạch truy vấn mới cho mỗi lần đo. Bảng~\ref{tab:processing} và Hình~\ref{fig:processing} báo kết quả.
+
+So sánh thời gian chỉ có nghĩa khi ba engine cho cùng kết quả. Cả 20 phép so khớp cột (bảng dòng và bảng quý, Polars với pandas và với Spark) đều trùng khớp, với sai lệch tuyệt đối lớn nhất bằng 0; phạm vi này chỉ gồm các phép biến đổi trong chuỗi đại diện, không gồm toàn bộ bước dựng biến, gán nhãn có quan sát không nhãn và huấn luyện. Trên cơ sở đó, Polars hoàn thành chuỗi trong 0,078 giây, nhanh hơn pandas khoảng 10 lần, còn Spark chạy local cần 1,485 giây. Trong phạm vi thử nghiệm từ 1,68 đến 6,73 triệu dòng, thời gian của Polars và pandas tăng gần tương ứng với quy mô dữ liệu, và Polars giữ lợi thế ở cả ba quy mô; ba điểm đo không đủ để kết luận về khả năng mở rộng ở quy mô lớn hơn.
+
+Hai phép đo bổ sung tách nguồn gốc lợi thế và đo pipeline thực. Trên cùng workload, Polars eager (đọc mọi cột rồi mới tính) cần 0,68 giây, pandas 0,95 giây, Polars lazy 0,10 giây và Polars lazy với engine streaming 0,095 giây (trung vị ba lần, 10 luồng trên 10 lõi). Phần lớn lợi thế của Polars vì vậy đến từ tối ưu truy vấn lazy, tức chỉ đọc cột cần và đẩy phép lọc xuống lúc đọc; riêng engine eager chỉ nhanh hơn pandas khoảng 1,4 lần. Pipeline thực cho giai đoạn test, từ đọc 97 quý báo cáo đến ghi bảng biến, chạy trong khoảng 4 giây (Bảng~\ref{tab:stages}); hai công đoạn nặng nhất là dựng biến lịch sử và dựng panel với bước điền KNN, đều là những bước workload đại diện không bao gồm.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Thời gian và bộ nhớ của từng công đoạn của pipeline thực, giai đoạn test}\label{tab:stages}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Công đoạn (Polars) & Giây & \makecell[r]{Bộ nhớ tăng\\thêm (MB)} & Dòng ra\\
+\midrule
+1. Đọc 97 quý báo cáo, kiểm schema & 0,19 & 1.075 & 688.668\\
+2. Làm sạch kế toán, YTD sang quý & 0,10 & 77 & 688.668\\
+3. Phân loại lý do rời panel & 0,05 & 32 & 24.064\\
+4. Panel: đủ điều kiện, trần chi phí, điền KNN & 1,50 & 289 & 635.384\\
+5. Lag, biến 4 quý, EWMA, phân vị nhóm, nhãn & 2,06 & 1.027 & 274.043\\
+6. Ghi bảng biến (Parquet Zstd) & 0,09 & 51 & 274.043\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Một lượt chạy liên tiếp trong cùng tiến trình; bộ nhớ là mức tăng RSS đỉnh so với đầu công đoạn, lấy mẫu mỗi 10 ms. Công đoạn 5 tự đọc thêm lịch sử từ 1997 cho biến trễ. Nguồn: \evidence{outputs/processing/pipeline\_stages.csv}, \evidence{outputs/processing/ablation.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Kế hoạch vật lý của Spark gợi ý nguồn gốc của chênh lệch thời gian. Về đọc dữ liệu, Spark cũng chỉ đọc các cột cần dùng (\texttt{FileScan parquet} với \texttt{ReadSchema}). Về ghép dữ liệu, phép ghép lịch sử theo ngân hàng và quý cần sắp xếp và chia lại dữ liệu giữa các phân vùng (\texttt{SortMergeJoin}, \texttt{Exchange} với \texttt{hashpartitioning(CERT, qi, 16)}), tức một lần shuffle; bảng Failures nhỏ được phát tới mọi tiến trình để tránh shuffle (\texttt{BroadcastHashJoin}). Về tổng hợp, kết quả được tổng hợp cục bộ trên từng phân vùng rồi gộp lại sau shuffle (hai pha \texttt{HashAggregate}), và Adaptive Query Execution gộp các phân vùng nhỏ \citep{spark}. Các bước điều phối này là một cách giải thích hợp lý cho thời gian cao hơn khi Spark chạy trên một máy; báo cáo không đo thời gian từng toán tử nên không phân rã được chênh lệch theo từng nguyên nhân.
+
+\subsection{Quyết định về hạ tầng xử lý}
+Trên cùng một máy, Polars thực hiện chuỗi đại diện hiệu quả hơn Spark chạy ở chế độ local; báo cáo không có phép đo trên một cluster nhiều máy. Về bộ nhớ, cần phân biệt ba đại lượng. File Financials chính (87 cột) khi nạp đầy đủ chiếm khoảng 1,1 GB (1.104 MB theo ước lượng của Polars). Chuỗi đại diện chỉ cần một phần các trường, nên bộ nhớ đỉnh của tiến trình khi chạy thấp hơn: 440 MB với Polars lazy trên toàn panel. Ở quy mô mở rộng lên 6,73 triệu dòng, bộ nhớ đỉnh là 1.216 MB với Polars và 2.084 MB với pandas, đều nằm trong khả năng của một máy tính cá nhân, và Polars vẫn chạy chuỗi trong 0,34 giây. Nếu chia bộ nhớ đỉnh ở quy mô lớn nhất cho số dòng và giả định 8 GB dành cho dữ liệu, một máy xử lý được khoảng 26 lần panel hiện tại với Polars và 15 lần với pandas; đây là ước lượng theo đúng workload đã đo, không phải giới hạn tuyệt đối của engine hay ngưỡng bắt buộc chuyển sang Spark. Với khối lượng dữ liệu báo cáo quý hiện tại, kết quả chưa cho thấy nhu cầu chuyển các phép biến đổi này sang hạ tầng phân tán.
+
+Hai loại workload có thể thay đổi kết luận đó. Workload nặng về dữ liệu, như dữ liệu giao dịch hoặc tiền gửi theo ngày của hàng nghìn ngân hàng, có thể vượt bộ nhớ và băng thông đọc của một máy; cluster khi đó phân phối dữ liệu và các phép biến đổi giữa nhiều máy. Workload nặng về tính toán, như hàng trăm lượt fit lại walk-forward hay nhiều kịch bản chi phí, gồm các tác vụ độc lập có thể chạy song song. Trong dự án này, các phép biến đổi dữ liệu chạy trong vài giây, còn phần lớn thời gian nằm ở huấn luyện mô hình, nên nếu cần mở rộng thì loại thứ hai đáng cân nhắc trước. Lợi ích của song song hóa vẫn bị giới hạn bởi phần công việc phải chạy tuần tự, như chuẩn bị dữ liệu và gộp kết quả. Vì vậy Polars được dùng làm engine xử lý chính, còn Spark dùng để đối chiếu kết quả và minh họa khả năng triển khai trên một kiến trúc có thể mở rộng; việc chuyển sang hạ tầng phân tán nên được xem lại khi quy mô, tần suất dữ liệu hoặc khối lượng tính toán vượt phạm vi đã thử nghiệm.
+
+\section{Dựng biến và tiền xử lý}\label{sec:features}
+\subsection{Tập biến ứng viên và căn cứ kinh tế}
+Các biến cần trả lời ba câu hỏi về một ngân hàng tại ngày dự báo. (1) Ngân hàng đang ở trạng thái tài chính nào: các tỷ lệ vốn, chất lượng tài sản, lợi nhuận và thanh khoản ở kỳ báo cáo gần nhất. (2) Trạng thái đó đang thay đổi ra sao: thay đổi một và bốn quý, độ biến động bốn quý và trung bình trượt mũ giúp nhận ra quá trình suy yếu, vốn thường kéo dài nhiều quý trước khi ngân hàng phá sản. (3) Ngân hàng khác biệt thế nào so với các ngân hàng tương đồng: phân vị trong nhóm cùng quy mô và loại hình, cùng mức nợ xấu chung của bang, đặt từng chỉ tiêu vào bối cảnh của cùng quý. Tập biến ứng viên có 63 biến theo khung CAMELS (vốn, chất lượng tài sản, lợi nhuận, thanh khoản, nguồn vốn, cơ cấu cho vay và quy mô), dựng theo quy ước thời điểm ở Mục~\ref{sec:quality}. Mỗi biến được ghi nhận nguồn gốc (Bảng~\ref{tab:features}). Hạng A là biến có trong nghiên cứu công bố trước 2013. Hạng B là biến có trong nghiên cứu công bố sau 2013 nhưng mẫu dữ liệu kết thúc trước 2013, nên không chứa thông tin về các vụ phá sản trong test. Hạng C là biến dựa trên kiến thức chuyên môn. Việc ghi nhận nguồn gốc giúp hạn chế nguy cơ chọn chỉ báo dựa trên các sự kiện thuộc giai đoạn đánh giá.
+
+Bộ bảy biến cơ sở, dùng cho mô hình benchmark M0, gồm vốn chủ sở hữu/tài sản, nợ xấu/dư nợ, dự phòng/dư nợ, ROA bốn quý gần nhất, dư nợ/tiền gửi, vay khác/tài sản và log tổng tài sản. Với các tỷ lệ dùng chỉ tiêu thu nhập, tử số là tổng thu nhập của bốn quý liên tiếp sau khi quy đổi từ số lũy kế (Mục~\ref{sec:quality}); chẳng hạn ROA bốn quý bằng tổng lợi nhuận ròng bốn quý chia tổng tài sản cuối kỳ. Thiếu một quý thì biến để trống. Biến thay đổi và độ biến động lấy giá trị cùng ngân hàng ở quý lịch tương ứng. Trung bình trượt mũ (EWMA) chỉ dùng các quý đã qua. Biến phân vị so với ngân hàng ngang hàng xếp hạng trong cùng quý báo cáo và nhóm quy mô, trên các ngân hàng đủ điều kiện trước khi gắn nhãn.
+
+\subsection{Tiền xử lý chỉ học trên dữ liệu train}
+Mọi tham số tiền xử lý được ước lượng trên quan sát huấn luyện, vì một giới hạn winsor hay một giá trị điền khuyết tính trên cả giai đoạn đánh giá sẽ mang thông tin của giai đoạn đó vào mô hình. Ở mức panel, hai quy tắc (giới hạn trên của tỷ lệ chi phí/thu nhập và ước lượng trường gốc bị thiếu bằng KNN với 5 ngân hàng gần nhất) dùng quan sát train 2002Q2--2009Q4. Ở mức mô hình, các tham số được ước lượng lại trên quan sát huấn luyện của từng mô hình hoặc từng fold.
+
+Ba vấn đề dữ liệu được xử lý theo cách khác nhau. Với giá trị cực đoan và thang đo khác nhau, giới hạn trên của tỷ lệ chi phí hoạt động là phân vị 99,5\% của train; các biến đuôi dài được giới hạn ở phân vị 0,5\% và 99,5\%, một hoặc hai phía tùy hướng tác động kỳ vọng; StandardScaler chuẩn hóa trên giá trị quan sát được. Với dữ liệu thiếu, cách xử lý tùy mô hình: XGBoost giữ giá trị thiếu và xác định hướng phân nhánh cho chúng trong quá trình huấn luyện; iRF và logistic cần ma trận đầy đủ, nên giá trị thiếu được điền bằng giá trị gần nhất của chính ngân hàng trong tối đa bốn quý (LOCF) theo quy tắc kế toán, rồi bằng KNN với $k=5$, với quan sát tham chiếu (donor) lấy từ train của fold, cùng loại biểu mẫu báo cáo, có ngày dự báo sớm hơn, và khoảng cách tính trên năm chỉ tiêu đã chuẩn hóa. Với tập biến nhiều chiều, random forest 64 cây xếp hạng biến theo độ quan trọng Gini (15 biến đầu cho iRF, 40 biến đầu cho XGBoost) và logistic L1 ($C=0{,}1$) giữ các biến có hệ số khác 0. Tập ứng viên bỏ tỷ trọng tiền gửi không bảo hiểm, vì định nghĩa của nó thay đổi ngay trong giai đoạn train (hạn mức bảo hiểm tăng từ 100.000 lên 250.000 USD năm 2008--2010). Hồ sơ của các biến chính trước và sau giới hạn giá trị cực đoan ở Bảng~\ref{tab:feature_ba} (Phụ lục~\ref{app:profiles}); gate 4 kiểm rằng mọi tham số này đến từ train.
+
+\section{Mô hình và kiểm định}\label{sec:models}
+\subsection{Thiết kế kiểm định và các metrics}
+Phép kiểm định phải tái hiện giới hạn thông tin của cơ quan giám sát tại mỗi ngày dự báo. Dữ liệu có thứ tự thời gian và tỷ lệ phá sản rất thấp: 0,42\% ở train, 0,92\% ở Validation 2011 và 0,098\% ở test. Kiểm định chéo ngẫu nhiên sẽ đặt các quý tương lai của cùng ngân hàng vào tập học, nên báo cáo chia theo thời gian (Hình~\ref{fig:timeline}) và đánh giá thêm theo từng năm để đo độ bền của mô hình \citep{schuessler2025}. Train gồm các quý dự báo 2002Q2--2009Q4, với nhãn đã đủ kỳ quan sát trước 31/12/2010. Năm 2010 là khoảng trống. Validation gồm các quý dự báo năm 2011. Năm 2012 là khoảng trống thứ hai, và test bắt đầu từ 2013Q1, với 78 ngân hàng phá sản, vượt mức tối thiểu 50 của đề. Bốn fold tiến trong train (2008H1, 2008H2, 2009H1, 2009H2) phục vụ so sánh bộ biến, tuning và chọn trọng số; mỗi fold học trên nhãn đã đủ kỳ quan sát trước phần được đánh giá, và phần học phải có ít nhất 10 ngân hàng phá sản.
+
+Metric chính là average precision (AP), tính kiểu không nội suy
+\begin{equation}
+\operatorname{AP}=\sum_k (R_k-R_{k-1})P_k,\label{eq:ap}
+\end{equation}
+với $P_k$ và $R_k$ là precision và recall ở ngưỡng thứ $k$ \citep{sklearnap}. AP được chọn vì khi phá sản hiếm, ngay cả tỷ lệ cảnh báo sai thấp cũng tạo ra rất nhiều cảnh báo, và đường precision--recall phản ánh trực tiếp đánh đổi này \citep{saito2015}. Vì AP phụ thuộc tỷ lệ dương, báo cáo kèm AP trung bình theo năm (trung bình không trọng số của AP từng năm dự báo có quan sát dương) và ROC-AUC. Chất lượng xác suất được đo bằng Brier và log-loss, còn giá trị vận hành được đo bằng số ngân hàng phá sản lọt vào nhóm 1\% và 5\% điểm cao nhất mỗi quý. Nhóm cảnh báo được chọn trong mọi ngân hàng chấm được của quý đó, kể cả quan sát không nhãn. Precision ở đây là tỷ lệ cảnh báo trùng với một vụ phá sản được ghi nhận, trên tổng số cảnh báo; cảnh báo vào quan sát không nhãn nằm trong mẫu số vì chúng vẫn tốn giờ rà soát, dù kết cục của chúng không được xác nhận. Khoảng tin cậy dùng bootstrap 1.000 lần theo CERT, vì các dòng của cùng một ngân hàng tương quan với nhau.
+
+\subsection{Lưới mô hình $\times$ bộ biến và thử nghiệm ensemble}\label{sec:featsets}
+Bốn fold tiến 2008H1--2009H2 cho phép so sánh mô hình và bộ biến mà không chạm tới năm 2011 hay test. Lưới gồm sáu mô hình: ba thành phần của M1 (iRF, logistic, XGBoost) với tham số mặc định, và ba mô hình đối chứng với cấu hình cố định, không tune (random forest 300 cây, HistGradientBoosting, LinearSVC). Chín bộ biến theo bốn kỹ thuật chọn biến: theo tài liệu (bảy tỷ lệ CAMELS của M0); theo lớp thông tin (30 biến mức; mức cộng động thái; cả 63 biến, thêm vị thế so với nhóm và bối cảnh bang); lọc đơn biến (20 biến có |ROC-AUC -- 0,5| lớn nhất); và chọn nhúng trong mô hình (logistic L1; 15, 25 và 40 biến đầu theo độ quan trọng random forest). Ở mỗi fold, mọi bộ biến được học lại chỉ trên phần fit của fold. Lưới chỉ dùng train, được chạy với cấu hình đã khóa giữ nguyên và không dùng để đổi cấu hình.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.84\linewidth]{fig12_model_grid.pdf}
+\caption{AP trung bình trên bốn fold nội bộ của 54 tổ hợp mô hình $\times$ bộ biến}\label{fig:featsets}
+\papernotes{Trung bình không trọng số của AP trên các fold 2008H1, 2008H2, 2009H1, 2009H2 (16.445, 16.342, 16.151 và 15.833 quan sát được chấm). Ô viền đỏ: bộ biến của ba thành phần trong cấu hình đã khóa. LinearSVC chấm bằng hàm quyết định nên chỉ có AP. Nguồn: \evidence{outputs/model\_grid.csv}, \evidence{report/evidence/fig12\_model\_grid.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Mười tổ hợp có AP trung bình cao nhất trên các fold nội bộ, và ba thành phần của M1}\label{tab:featsets}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Mô hình & Bộ biến & Số biến & AP TB & Độ lệch & AP fold thấp nhất & Brier TB\\
+\midrule
+RF & Lớp mức (30) & 30 & 0,444 & 0,167 & 0,214 & 0,0137\\
+RF & Mức + động thái & 57 & 0,436 & 0,144 & 0,231 & 0,0137\\
+RF & Toàn bộ 63 & 63 & 0,433 & 0,125 & 0,256 & 0,0137\\
+RF & RF top 40 & 40 & 0,433 & 0,143 & 0,227 & 0,0136\\
+RF & RF top 15 & 15 & 0,433 & 0,144 & 0,231 & 0,0135\\
+RF & RF top 25 & 25 & 0,428 & 0,148 & 0,214 & 0,0135\\
+iRF & Lớp mức (30) & 30 & 0,428 & 0,179 & 0,179 & 0,0134\\
+iRF & RF top 40 & 40 & 0,422 & 0,147 & 0,208 & 0,0134\\
+iRF & Mức + động thái & 57 & 0,422 & 0,162 & 0,190 & 0,0136\\
+\textbf{iRF} & \textbf{RF top 15 (M1)} & 15 & 0,420 & 0,158 & 0,205 & 0,0135\\
+\addlinespace[2pt]
+\textbf{Logistic} & \textbf{L1 (M1)} & 29,5 & 0,335 & 0,210 & 0,039 & 0,0123\\
+\textbf{XGBoost} & \textbf{RF top 40 (M1)} & 40 & 0,235 & 0,259 & 0,007 & 0,0134\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Độ lệch chuẩn và AP thấp nhất tính trên bốn fold. Số biến của bộ L1 và các bộ học trong fold là trung bình qua fold. Nguồn: \evidence{outputs/model\_grid.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Ba kết quả chính (Hình~\ref{fig:featsets}, Bảng~\ref{tab:featsets}). (1) Lựa chọn mô hình quan trọng hơn lựa chọn bộ biến. Hai mô hình bagging cây, random forest và iRF, chiếm cả mười vị trí đầu với AP trung bình 0,420--0,444, và ổn định nhất qua các fold: ở fold khó nhất (2008H1, phần fit chỉ có 39 quan sát dương) chúng vẫn đạt 0,16--0,26, trong khi logistic và LinearSVC chỉ còn 0,01--0,17. Trong mỗi mô hình bagging, chênh lệch giữa các bộ biến (tối đa khoảng 0,05) nhỏ hơn nhiều độ lệch chuẩn giữa các fold (0,13--0,18). (2) Với mô hình tuyến tính, bộ biến quan trọng hơn: logistic đạt 0,380 với 15 biến RF, 0,335 với bộ L1 của cấu hình khóa và 0,296 với cả 63 biến. (3) XGBoost cho điểm không đổi ở hai fold 2008 với mọi bộ biến, nên AP bằng đúng tỷ lệ dương của fold (0,0067 và 0,0151). Phần fit của hai fold chỉ có 39 và 49 quan sát dương; ở tỷ lệ dương này tổng hessian của log-loss xấp xỉ số quan sát dương, với subsample 0,8 khoảng 31 và 39, dưới mức 2 $\times$ \texttt{min\_child\_weight} = 40 cần để tách một nút. HistGradientBoosting không gặp giới hạn này nhưng cũng yếu ở 2008H1 (0,06--0,18).
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Thử nghiệm ensemble trên dự báo ngoài fold 2009H1 và 2009H2}\label{tab:ensemble}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.33\linewidth}L{.33\linewidth}L{.14\linewidth}r@{}}
+\toprule
+Kỹ thuật & Thành phần, trọng số & Trọng số học trên & AP\\
+\midrule
+Đơn lẻ: iRF (RF top 15) & -- & -- & 0,407\\
+Đơn lẻ: logistic (L1) & -- & -- & 0,482\\
+Đơn lẻ: XGBoost (RF top 40) & -- & -- & 0,405\\
+Đơn lẻ tốt nhất của lưới & logistic, RF top 40 & -- & 0,514\\
+Trung bình đều & 3 thành phần của M1 & không học & 0,484\\
+Trung bình hạng & 3 thành phần của M1 & không học & 0,473\\
+Stacking logistic & 3 thành phần của M1 & nửa còn lại & 0,400\\
+Caruana, học chéo & 3 thành phần của M1 & nửa còn lại & 0,495\\
+\textbf{Caruana (M1)} & iRF 0,26 / logistic 0,58 / XGBoost 0,16 & cùng dữ liệu & \textbf{0,494}\\
+Caruana trên 8 mô hình tốt nhất lưới & RF lớp mức 0,56 / logistic RF top 25 0,28 / logistic RF top 40 0,17 & cùng dữ liệu & 0,544\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{AP gộp trên 31.984 quan sát của hai fold 2009 mà cả ba thành phần đều chấm được. ``Chéo nửa năm'': trọng số hoặc mô hình stacking học trên một nửa năm và chấm nửa còn lại. ``Cùng dữ liệu'': chọn và chấm trên cùng dự báo, nên lạc quan hơn. Nguồn: \evidence{outputs/ensemble\_trials.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\textbf{Thử nghiệm ensemble.} Bảng~\ref{tab:ensemble} so các cách kết hợp ba thành phần của cấu hình khóa trên dự báo ngoài fold 2009, cùng dữ liệu dùng để chọn trọng số của M1. Trung bình đều (0,484) và trung bình hạng (0,473) chỉ ngang thành phần logistic (0,482), còn stacking logistic học chéo giữa hai nửa năm kém hơn mọi thành phần đơn (0,400). Ensemble selection của Caruana cho AP cao nhất: 0,494 khi chọn và chấm trên cùng dự báo, và 0,495 khi trọng số học trên một nửa năm rồi chấm nửa còn lại, nên kết quả không đến từ việc chọn trên chính dữ liệu chấm. Chạy lại thủ tục trên ba thành phần cho đúng trọng số 0,26/0,58/0,16 của M1. Tuy vậy, các thành phần đã khóa không phải tổ hợp tốt nhất của lưới: riêng logistic trên 40 biến RF đã đạt 0,514 trên cùng dự báo, và Caruana trên tám mô hình tốt nhất lưới đạt 0,544 (chọn và chấm trên cùng dữ liệu), với random forest trên 30 biến mức và hai logistic trên các bộ biến xếp hạng bằng RF.
+
+\textbf{Lý do chốt M0, M1 và M2.} (1) M0 giữ logistic trên bảy tỷ lệ CAMELS làm benchmark theo tài liệu (Mục~\ref{sec:benchmark}); trên fold, logistic với bảy tỷ lệ này đạt 0,322. (2) M1 kết hợp ba thành phần bằng Caruana, kỹ thuật cho AP cao nhất trong Bảng~\ref{tab:ensemble} và giữ được khi học chéo. Lưới cũng cho thấy hai điểm yếu của bộ thành phần đã khóa: logistic dùng bộ L1 thay vì bộ xếp hạng bằng RF tốt hơn, và random forest, mô hình có AP trung bình cao nhất lưới, không nằm trong ensemble. Vì test đã được chấm với cấu hình khóa và không còn tập test nào chưa dùng, báo cáo giữ cấu hình này và ghi nhận khoảng chênh như một giới hạn, thay vì đổi cấu hình sau khi đã thấy kết quả test. (3) M2 giữ cùng bộ biến, dùng tham số tune và trọng số đều, làm đối chứng cho tham số mặc định và trọng số Caruana của M1.
+
+\subsection{Chọn cấu hình trên dữ liệu phát triển}
+Toàn bộ quy trình từ tiền xử lý, chọn biến đến ước lượng tham số được đóng gói thành một quy trình xác định trước và chỉ ước lượng trên train (Mục~\ref{sec:features}). Random forest 64 cây xếp hạng 63 biến theo độ quan trọng Gini; 15 biến đầu dùng cho iRF và 40 biến đầu cho XGBoost, hai con số cố định trước và không tune. Logistic L1 với $C=0{,}1$ giữ 52 biến trên toàn train. iRF fit lại forest qua hai vòng, mỗi vòng lấy độ quan trọng của vòng trước làm xác suất chọn biến \citep{basu2018,imodels}; XGBoost giữ giá trị thiếu để tự học hướng rẽ \citep{chen2016}; logistic dùng ma trận đã điền thiếu, winsor và chuẩn hóa.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Kết quả trên Validation 2011 của cấu hình đã khóa}\label{tab:development}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.36\linewidth}R{.09\linewidth}R{.11\linewidth}R{.11\linewidth}R{.10\linewidth}R{.12\linewidth}@{}}
+\toprule
+Mô hình & AP & ROC-AUC & Brier & Log-loss & \makecell[r]{Bắt ở 1\%\\(/117)}\\
+\midrule
+M1: iRF 0,26 / logistic 0,58 / XGBoost 0,16 & 0,550 & 0,992 & 0,00571 & 0,0194 & 81\\
+M2: tham số tune, trọng số đều (đối chứng) & 0,536 & 0,992 & 0,00583 & 0,0199 & 78\\
+\quad iRF thành phần (15 biến) & 0,526 & 0,992 & 0,00741 & 0,0253 & 74\\
+\quad Logistic (52 biến) & 0,517 & 0,990 & 0,00626 & 0,0224 & 83\\
+\quad XGBoost (40 biến) & 0,463 & 0,989 & 0,00634 & 0,0216 & 74\\
+M0: benchmark (logit CAMELS) & 0,278 & 0,975 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{AP, Brier, log-loss trên 29.306 quan sát có nhãn (269 quan sát dương, 117 ngân hàng); nhóm 1\% chọn trong 29.884 quan sát chấm được của từng quý. Mọi mô hình học trên train 2002Q2--2009Q4. Cấu hình khóa: \evidence{config/models.json}; nguồn: \evidence{outputs/validation_metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Trọng số Caruana \citep{caruana2004} của M1 chọn trên dự báo ngoài fold 2009 (Mục~\ref{sec:featsets}): ở mỗi bước, mô hình làm AP tăng nhiều nhất được thêm vào tổ hợp, có thể được chọn nhiều lần, và tổ hợp có AP cao nhất trên đường đi được giữ. M2 dùng tham số tune trên cùng bốn fold (9 cấu hình iRF, 18 XGBoost, 5 logistic) và trọng số đều; một cấu hình tune chỉ thay mặc định khi AP trung bình cao hơn và Brier, log-loss không xấu đi, nên iRF giữ mặc định, logistic chọn $C=0{,}1$ và XGBoost sâu 4 (\texttt{min\_child\_weight} 10, \texttt{reg\_lambda} 15).
+
+Trên năm 2011, M1 có AP, Brier và log-loss tốt hơn từng thành phần và tốt hơn M2 (Bảng~\ref{tab:development}), dù logistic thành phần đưa nhiều vụ hơn vào nhóm 1\%. M2 đổi cùng lúc tham số và trọng số nên không tách được tác động riêng của từng yếu tố. Năm 2011 chỉ dùng để kiểm tra cấu hình và chọn ngưỡng cảnh báo (Mục~\ref{sec:cost}); sau đó bộ biến, tham số, trọng số và ngưỡng được ghi vào \texttt{config/models.json} rồi mới chấm test.
+
+\textbf{Ba cách ước lượng ngoài mẫu.} Bảng~\ref{tab:oob} đặt cạnh nhau ba cách ước lượng hiệu năng ngoài mẫu. OOB (out-of-bag) chấm mỗi quan sát train bằng các cây của random forest chọn biến không có quan sát đó trong mẫu bootstrap; các cây này vẫn học từ các quý khác của cùng ngân hàng, kể cả các quý sau ngày dự báo, nên OOB không tách thời gian. OOT nội bộ là bốn fold tiến trong train. Validation 2011 và test 2013--2025Q2 vừa ngoài thời gian vừa ngoài mẫu (OOS) so với dữ liệu học. Trên cùng random forest, OOB AP (0,545) gần AP trên validation 2011 (0,541), còn AP trên các fold tiến thấp hơn (0,215--0,531); fold 2008H1 chỉ học từ 39 quan sát dương và có AP thấp nhất. Với M1, AP đi từ 0,494 trên dự báo ngoài fold 2009 và 0,550 trên 2011 xuống 0,296 trên test, trong khi tỷ lệ dương giảm từ 2,1\% ở hai fold 2009 và 0,92\% ở 2011 xuống 0,098\%.
+
+\subsection{Mô hình benchmark và Spark MLlib}\label{sec:benchmark}
+Mô hình benchmark M0 là logistic regression trên bảy chỉ tiêu tài chính dựa trên khung CAMELS: vốn chủ sở hữu/tài sản (C), nợ xấu/dư nợ và dự phòng/dư nợ (A), ROA bốn quý (E), dư nợ/tiền gửi và vay khác/tài sản (L), cùng quy mô. Logit trên các tỷ lệ kiểu CAMELS được dùng rộng rãi trong dự báo phá sản ngân hàng Mỹ: Cole và White (2011) \citep{colewhite2011} dùng logit với vốn, nợ xấu, ROA, chứng khoán và tiền gửi môi giới cho đợt phá sản 2009; Jing và Fang (2018) \citep{jingfang2018} so sánh logit với các mô hình data mining trên biến CAMELS; Petropoulos và cộng sự (2020) \citep{petropoulos2020} đưa logistic regression vào sáu kỹ thuật so sánh. Benchmark CAMELS vì vậy là mốc tham chiếu để đánh giá giá trị gia tăng của các mô hình phức tạp hơn theo từng tiêu chí dự báo và vận hành. Benchmark học trên cùng train 2002Q2--2009Q4 và được chấm với cùng tiền xử lý (cap theo phân vị 0,5\%/99,5\%, điền trung vị và chuẩn hóa, cả ba học trên train). Phần demo Spark MLlib fit cùng mô hình bằng \texttt{Pipeline}(VectorAssembler, StandardScaler, LogisticRegression) với regParam 0,01, và thêm GBTClassifier 50 cây, sâu 4. Cấu hình được cố định trước khi đánh giá, không tune.
+
+Hai logistic cho AP chênh 0,0001 trên validation, nên MLlib tái tạo được mô hình scikit-learn (Bảng~\ref{tab:mllib}). GBT tốt hơn logistic trên 2011 nhưng kém hơn trên test, ví dụ nhỏ của việc một cấu hình tốt trên một năm validation không chắc chuyển sang giai đoạn sau. Demo này không dùng để chọn mô hình.
+
+\subsection{Kết quả chấm một lần trên test}
+Cấu hình đã khóa được đánh giá một lần trên test. Dữ liệu dự báo dừng ở báo cáo 31/3/2025, nhãn theo dõi đến 30/6/2026, và mọi quan sát tham chiếu KNN thuộc train và có ngày trước ngày dự báo. Chỉ chấm các quan sát mà cả ba thành phần đều chấm được. Bảng~\ref{tab:oot} và Hình~\ref{fig:oot} báo kết quả.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Kết quả trên test 2013Q1--2025Q2 (đánh giá một lần, 262.624 quan sát có nhãn, 78 vụ)}\label{tab:oot}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Mô hình & AP & \makecell[r]{AP theo\\năm} & ROC-AUC & Brier & \makecell[r]{p TB\\(\%)} & \makecell[r]{Vụ ở 1\%\\(/78)} & \makecell[r]{Vụ ở 5\%\\(/78)}\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Panel A. Toàn giai đoạn}}\\
+M1 (chính) & 0,2957 & 0,2864 & 0,927 & 0,000840 & 0,103 & 64 & 69\\
+\quad iRF thành phần & 0,2202 & 0,2548 & 0,918 & 0,001035 & 0,323 & 65 & 68\\
+\quad Logistic thành phần & 0,2413 & 0,2668 & 0,931 & 0,000898 & 0,025 & 63 & 69\\
+\quad XGBoost thành phần & 0,2710 & 0,2917 & 0,944 & 0,000906 & 0,023 & 65 & 69\\
+M2: trung bình đều (đối chứng) & 0,2882 & 0,2845 & 0,929 & 0,000844 & 0,122 & 64 & 68\\
+M0: benchmark (logit CAMELS) & 0,1806 & 0,2263 & 0,920 & 0,000898 & 0,311 & 50 & 64\\
+\multicolumn{8}{@{}l}{\textit{Panel B. M1 theo giai đoạn}}\\
+2013--2019 (67 vụ) & 0,3258 & 0,3044 & 0,967 & 0,001086 & 0,106 & 61 & 64\\
+2020--2025Q2 (14 vụ) & 0,1569 & 0,2613 & 0,732 & 0,000438 & 0,098 & 6 & 8\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Tỷ lệ dương 0,098\% (2013--2019: 0,129\%; 2020--2025Q2: 0,046\%). Nhóm 1\%/5\% chọn theo từng quý trong 270.399 quan sát chấm được, kể cả quan sát không nhãn. Một ngân hàng có thể xuất hiện ở cả hai giai đoạn nên 67 + 14 > 78. M0 chấm lại trên cùng tập chấm điểm với cấu hình cố định (AP khớp lượt chấm gốc). Nguồn: \evidence{outputs/test_summary.csv}, \evidence{outputs/benchmark/metrics.csv}, \evidence{outputs/benchmark/m0\_operational.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Trên toàn giai đoạn test, M1 đạt AP 0,296, gấp 302 lần tỷ lệ phá sản và cao hơn benchmark M0 0,115. Với cùng 2.680 cảnh báo ở ngân sách 1\%, M0 nhận diện 50/78 vụ với precision 5,1\%, M1 nhận diện 64/78 vụ với precision 6,7\%; ở ngân sách 5\%, hai mô hình bắt 64 và 69 vụ. Ở ngân sách 1\%, mỗi quý cảnh báo khoảng 54 ngân hàng (2.680 cảnh báo trong 50 quý), nhận diện được 64/78 vụ, với precision 6,7\%. M1 không thắng mọi chỉ số: XGBoost thành phần có ROC-AUC cao hơn, và XGBoost lẫn iRF thành phần đưa nhiều hơn một vụ vào nhóm 1\%. Lợi thế của M1 là AP gộp cao nhất cùng Brier và log-loss tốt nhất. AP giảm từ 0,550 trên validation xuống 0,296 trên test, trong khi tỷ lệ quan sát dương giảm gần mười lần. Vì AP phụ thuộc tỷ lệ lớp dương, mức giảm này cần đọc cùng các chỉ số xếp hạng khác: so với mức ngẫu nhiên, AP của M1 cao hơn khoảng 60 lần trên validation và khoảng 300 lần trên test. Tỷ lệ phá sản cũng thay đổi ngay trong test, nên Mục~\ref{sec:temporal} tách hai giai đoạn.
+
+Xác suất trung bình của M1 bằng 0,103\%, gần tỷ lệ phá sản 0,098\% trên toàn giai đoạn test; đây là hiệu chỉnh tổng thể (calibration-in-the-large). Theo từng khoảng xác suất, hiệu chỉnh không đều (Phụ lục, Hình~\ref{fig:calibration}): ở khoảng 0,5--5\%, tỷ lệ phá sản quan sát chỉ khoảng một phần ba xác suất dự báo, còn ở nhóm điểm trên 10\% mô hình đánh giá thấp rủi ro (dự báo trung bình 15,4\%, quan sát 31,6\%). Hồi quy logistic của nhãn theo logit của điểm cho hệ số chặn 0,45 và độ dốc 1,13 (lý tưởng là 0 và 1), và Brier skill score so với một xác suất hằng bằng tỷ lệ phá sản của train là 0,15. Trong giai đoạn 2020--2025Q2, khi tỷ lệ phá sản thấp hơn nhiều, xác suất trung bình cao gấp khoảng hai lần tỷ lệ thực tế. Vì vậy xác suất của M1 dùng được để so sánh và xếp hạng, còn khi đưa vào hàm chi phí cần lưu ý các sai lệch theo khoảng này.
+
+\subsection{Độ bền theo thời gian}\label{sec:temporal}
+Kết quả chính là toàn giai đoạn test. Hai giai đoạn con 2013--2019 và 2020--2025Q2 là phân tích phụ, dùng cùng mô hình, cùng tiền xử lý và cùng ngân sách cảnh báo theo quý. Cách chia này theo hai nghiên cứu về phá sản ngân hàng Mỹ: Wu và Cole (2024) \citep{wucole2024} đánh giá cùng một mô hình trên các cửa sổ ngoài mẫu khác nhau (2006--2019 và 2009--2011) bằng tỷ lệ ngân hàng phá sản nằm trong nhóm 5\% rủi ro cao nhất; Gunonu và cộng sự (2026) \citep{gunonu2026} dùng một giai đoạn ngoài thời gian dài để kiểm độ ổn định qua nhiều điều kiện kinh tế và lưu ý số vụ phân bố lệch giữa các thời kỳ. Bảng~\ref{tab:temporal} báo AP cùng tỷ lệ phá sản, vì AP phụ thuộc tỷ lệ này, và khoảng tin cậy bootstrap theo CERT, vì giai đoạn sau chỉ có 14 vụ.
+
+Sau 2020, AP giảm từ 0,326 [KTC 95\%: 0,233; 0,434] xuống 0,157, và khả năng phân biệt hai lớp cùng tỷ lệ ngân hàng phá sản lọt vào danh sách cảnh báo đều giảm: ROC-AUC từ 0,967 xuống 0,732, và số vụ trong nhóm 1\% từ 61/67 xuống 6/14. AP chia cho tỷ lệ phá sản lại tăng, cho thấy chỉ số này không phản ánh đầy đủ hiệu quả của mô hình khi ngân sách cảnh báo bị giới hạn. Giai đoạn sau chỉ có 14 vụ, nên ước lượng AP có độ bất định cao (khoảng tin cậy 0,016--0,377) và mức thay đổi quan sát được cần được diễn giải thận trọng. Ở cả hai giai đoạn, các vụ được nhận diện vào nhóm 1\% khoảng 8--9 tháng trước ngày phá sản. Sự phân hóa này đặt ra hai câu hỏi: danh sách cảnh báo nên dài đến đâu khi tính tới chi phí (Mục~\ref{sec:cost}), và mô hình dựa vào tín hiệu nào mà bỏ sót các vụ gần đây (Mục~\ref{sec:xai}).
+
+\subsection{Ngưỡng cảnh báo theo chi phí}\label{sec:cost}
+Để chuyển điểm rủi ro thành quyết định, ngưỡng cảnh báo cần cân bằng chi phí rà soát các cảnh báo với tổn thất từ những vụ phá sản bị bỏ sót, và cả hai phía nên được ước lượng từ dữ liệu khi có thể. Mỗi cảnh báo, đúng hay sai, đều tốn giờ rà soát \citep{elkan2001}. Về phía bỏ sót, COST trong bảng Failures (ước tính tổn thất của FDIC cho từng vụ) được dùng làm đại lượng đại diện cho mức độ nghiêm trọng của vụ phá sản; dữ liệu không cho biết phần nào trong đó có thể tránh được nhờ cảnh báo sớm. Với ngưỡng $t$, hàm tổn thất là
+\begin{equation}
+L(t)=r\,\big[h\,N_{\text{mới}}(t)+\rho\,h\,N_{\text{lặp}}(t)\big]+\alpha\sum_{e}\mathrm{COST}_e\,\mathbf{1}\{e\ \text{bị bỏ sót}\},\label{eq:loss}
+\end{equation}
+trong đó $N_{\text{mới}}$ là số hồ sơ mở mới, $N_{\text{lặp}}$ là số lần rà lặp của ngân hàng đã cảnh báo ở quý trước, $r=110$ USD/giờ, $h$ là giờ rà lần đầu và $\rho$ là tỷ lệ giờ rà lặp. Một vụ chỉ được tính là nhận diện kịp nếu có cảnh báo ít nhất 90 ngày trước ngày phá sản, và mỗi vụ bị bỏ sót tính một lần; điều kiện này đo độ sớm của cảnh báo, không đo khả năng can thiệp thành công. Đơn giá 110 USD là biểu phí thanh tra đặc biệt năm 2012 của OCC \citep{occ2011}. Giờ rà lần đầu 4 hoặc 12 giờ lấy từ phỏng vấn 32 cán bộ FDIC \citep{oig2019}. Tham số $\alpha$ là phần tổn thất có thể tránh nhờ cảnh báo. Vì $\alpha$ chưa ước lượng được từ dữ liệu, ngưỡng được chọn cho từng giá trị trên lưới $\alpha\in\{0;\ 10^{-5};\ 10^{-4};\ 10^{-3};\ 10^{-2}\}$, cùng một nhánh tham chiếu 0,133 và 0,371 theo mô phỏng đóng cửa sớm của Cole và White (2017) \citep{colewhite2017}. Ngưỡng là điểm cực tiểu của \eqref{eq:loss} trên lưới 401 ngưỡng, tính trên năm 2011, khi nhiều ngưỡng có cùng tổn thất thì chọn ngưỡng cao hơn; sau đó áp nguyên lên test \citep{lang2018}. COST lấy từ phiên bản dữ liệu tải ngày 06/11/2026, nên trọng số này mang tính hồi cứu: FDIC có thể đã sửa ước tính tổn thất sau ngày phá sản.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Ngưỡng chọn trên Validation 2011 và kết quả trên test, $h=4$ giờ, $\rho=0{,}5$}\label{tab:cost}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Validation 2011} & \multicolumn{4}{c}{Test 2013--2025Q2}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-8}
+$\alpha$ & Ngưỡng & Cảnh báo & \makecell[r]{Nhận diện\\kịp (/117)} & Cảnh báo & \makecell[r]{Nhận diện\\kịp (/78)} & \makecell[r]{Chi phí rà\\(nghìn USD)} & \makecell[r]{COST bỏ sót\\(tỷ USD)}\\
+\midrule
+0 và $10^{-5}$ & không cảnh báo & 0 & 0 & 0 & 0 & 0 & 38,68\\
+$10^{-4}$ & 0,176 & 539 & 79 & 66 & 11 & 22,2 & 37,64\\
+$10^{-3}$ & 0,063 & 1.021 & 94 & 902 & 44 & 249,3 & 36,38\\
+$10^{-2}$; 0,133; 0,371 & 0,047 & 1.138 & 95 & 1.295 & 48 & 350,2 & 36,22\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Trên 2011 có 117 vụ, trong đó 95 vụ có quan sát đủ sớm để đáp ứng điều kiện cảnh báo trước 90 ngày; trên test có 78 vụ, 66 vụ. Ở $\alpha=10^{-3}$, 902 cảnh báo trên test gồm 231 hồ sơ mới và 671 lần rà lặp, tổng 2.266 giờ, đỉnh 460 giờ một quý. Với $\alpha\geq 10^{-2}$, mọi vụ bắt được trên 2011 đã bắt ở 0,047, nên các mức $\alpha$ lớn hơn cho cùng ngưỡng. Nguồn: \evidence{outputs/cost/}; code: \evidence{src/cost.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Lựa chọn ngưỡng phụ thuộc chủ yếu vào $\alpha$ (Bảng~\ref{tab:cost}). Khi coi cảnh báo không tránh được tổn thất nào ($\alpha=0$), ngưỡng tối ưu là không cảnh báo. Ở $\alpha=10^{-3}$, ngưỡng 0,063 nhận diện kịp 44/78 vụ trên test với chi phí rà soát khoảng 0,25 triệu USD, nhưng COST bỏ sót vẫn là 36,4 tỷ USD; hai vụ SVB và First Republic năm 2023, không được M1 xếp hạng cao, chiếm khoảng 94\% con số này. Cảnh báo trên test tính cả quan sát không nhãn, vì chúng vẫn tốn giờ rà soát. Phép phạt theo dòng $\mathrm{FP}+k\times\mathrm{FN}$ được giữ làm đối chứng: ngưỡng chọn trên 2011 là 0,102 với $k=10$ và 0,037 với $k=50$ và 100, gần ngưỡng Bayes $1/(1+k)$. Một nhánh độ nhạy cộng thêm giờ thanh tra sâu cho 1--10\% hồ sơ mới, theo mức 335--1.820 giờ của kiểm toán FDIC \citep{oig2012} (Phụ lục, \evidence{outputs/cost/m1_cost_scenarios.csv}). Các tham số $\alpha$, $\rho$ và tỷ lệ chuyển sang thanh tra sâu chưa ước lượng được từ panel ngân hàng, nên bảng là một bộ phương án cảnh báo theo từng giả định chi phí \citep{sarlin2013,provost2001}, chưa phải ngưỡng vận hành. Báo cáo dùng $\alpha=10^{-3}$ làm kịch bản tham chiếu khi trình bày (902 cảnh báo, 44/78 vụ kịp thời), còn các mức $\alpha$ khác là phân tích độ nhạy.
+
+\subsection{Giải trình mô hình}\label{sec:xai}
+Sự khác biệt về hiệu năng trước và sau năm 2020 đặt ra câu hỏi M1 dựa vào tín hiệu tài chính nào để nhận diện rủi ro. Mục này phân tích hành vi của mô hình ở cấp toàn mẫu và từng ngân hàng, bằng ba kỹ thuật chạy trên chính các mô hình đã khóa, không fit lại. Trước khi giải thích, điểm của ba thành phần được dựng lại và phải khớp điểm đã lưu với sai số tối đa $10^{-12}$.
+
+SHAP phân rã điểm của một dòng thành đóng góp cộng tính của từng biến so với một mức nền \citep{lundberg2017}. Với iRF, báo cáo tính Tree SHAP chính xác \citep{lundberg2018}, kiểm bằng Shapley vét cạn trên cây thử; với XGBoost dùng Tree SHAP của thư viện \citep{chen2016}; với logistic, đóng góp là hệ số nhân giá trị chuẩn hóa. Đóng góp log-odds của hai mô hình sau được đổi thang theo từng dòng để tổng bằng chênh lệch xác suất, nên đây là phân rã cộng tính trên thang xác suất chứ không phải giá trị Shapley chính xác của hàm xác suất. Đóng góp vào M1 là tổng có trọng số của ba thành phần, và tổng mọi đóng góp cộng mức nền khớp điểm M1 với sai số dưới $10^{-8}$. Cách dùng SHAP toàn cục và cục bộ này theo de Moraes Souza và cộng sự (2024) \citep{souza2024} và Suss và Treitel (2019) \citep{suss2019}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.82\linewidth]{fig8_shap_global.pdf}
+\caption{Độ lớn trung bình của đóng góp cộng tính vào điểm M1 (thang xác suất), mười biến lớn nhất}\label{fig:shapglobal}
+\papernotes{Mỗi thanh cộng độ lớn trung bình của đóng góp từng thành phần (đã nhân trọng số); khi các thành phần ngược dấu, tổng này có thể lớn hơn độ lớn đóng góp của chính M1, là số được dùng trong bài. Chú thích bên phải là chiều quan hệ: dấu của tương quan hạng giữa giá trị biến và đóng góp của nó. Đơn vị là điểm phần trăm xác suất. Nguồn: \evidence{outputs/xai/m1_shap_global.csv}.}
+\end{figure}
+
+Bốn biến chiếm phần lớn đóng góp (Hình~\ref{fig:shapglobal}): vốn cấp 1 trên tài sản bình quân (1,39 điểm \%), vốn chủ sở hữu trên tổng tài sản (0,83), tài sản có vấn đề trên tài sản (0,62) và mức nợ xấu chung của bang (0,51). Vốn thấp và tài sản có vấn đề cao làm điểm tăng, đúng với hai nhóm C và A của CAMELS và với kết quả của Cleary và Hebb (2016) \citep{clearyhebb2016}, nơi vốn và chất lượng cho vay là hai biến quan trọng nhất. Dù trọng số chỉ 0,26, iRF đóng góp nhiều nhất vì xác suất của nó trải rộng hơn hai thành phần kia.
+
+Giải thích cục bộ cho ba vụ ở Hình~\ref{fig:shapcases} (Phụ lục) minh họa hai trường hợp. Almena State Bank (phá sản 10/2020) được chấm 25,4\% ở quý dự báo 30/6/2020, chủ yếu vì tài sản có vấn đề đạt 16,1\% tài sản và vốn cấp 1 chỉ 5,1\%. Silicon Valley Bank, ở quý dự báo cuối cùng trước khi phá sản, chỉ được chấm 0,01\%, thấp hơn mức nền 0,18\%: tài sản có vấn đề gần bằng 0 và vốn cấp 1 đạt 7,9\%, còn tập biến không chứa tỷ trọng tiền gửi không bảo hiểm hay lỗ chưa thực hiện của chứng khoán.
+
+Partial dependence \citep{sklearnpdp} cho thấy điểm tăng khi vốn cấp 1 giảm, từ khoảng 0,07\% ở mức trên 13\% lên 0,11\% ở 7\%, và khi ROA âm (Hình~\ref{fig:pdp}, Phụ lục); các đường cong mô tả hành vi của mô hình, không phải tác động nhân quả.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.82\linewidth]{fig11_caught_missed.pdf}
+\caption{Đóng góp trung bình vào điểm M1 của các quan sát dương được và không được đưa vào nhóm 1\%, test}\label{fig:caughtmissed}
+\papernotes{Tám biến có đóng góp trung bình lớn nhất ở nhóm bắt được; đóng góp cộng tính trên thang xác suất, đơn vị điểm phần trăm. Nhóm 1\% chọn theo quý trong mọi quan sát chấm được. Nguồn: \evidence{outputs/xai/m1_shap_caught_missed.csv}.}
+\end{figure}
+
+Hình~\ref{fig:caughtmissed} so đóng góp trung bình của từng biến giữa 179 quan sát dương lọt nhóm 1\% (64 ngân hàng) và 78 quan sát dương nằm ngoài (30 ngân hàng). Ở nhóm bắt được, vốn cấp 1 thấp, vốn chủ sở hữu thấp và tài sản có vấn đề đẩy điểm lên trung bình 6,5, 3,7 và 2,9 điểm \%; ở nhóm bỏ sót chỉ 1,3, 0,9 và 0,2 điểm: các vụ bị bỏ sót chưa suy giảm trên chính các chỉ tiêu mà mô hình dựa vào.
+
+\subsection{Chẩn đoán sau lượt đánh giá}\label{sec:posthoc}
+Các phân tích trong mục này được thiết kế sau khi đã xem kết quả test. Chúng giải thích kết quả, nhưng không phải lần kiểm định độc lập thứ hai.
+
+Cả 257 quan sát dương có nhãn đều được chấm, và mỗi biến thiếu tối đa 2,2\% trước khi điền, nên độ phủ dữ liệu không giải thích được sự suy giảm sau 2020. Ba giải thích khả dĩ, chưa được kiểm định nhân quả và chưa tách được đóng góp riêng: (1) 7/14 vụ giai đoạn này thuộc cơ chế không có trong train, gồm ba vụ rút tiền ồ ạt năm 2023 và các vụ gian lận; (2) vốn sổ sách \texttt{eq\_assets} chứa lỗ chưa thực hiện của chứng khoán sẵn sàng để bán (AOCI) nên giảm mạnh năm 2022 (trung vị từ 10,5--11,3\% xuống 9,1--9,4\%) trong khi vốn cấp 1 pháp định gần như đứng yên, và trong các cảnh báo không trúng ở nhóm 1\%, tỷ lệ ngân hàng có \texttt{eq\_assets} dưới 7,5\% nhưng vốn cấp 1 từ 8\% tăng từ 0--1\% (2013--2019) lên 37--79\% (2022--2025); (3) các biến mức tuyệt đối mã hóa chế độ lãi suất, ví dụ PSI của chi phí vốn giữa train và 2013--2019 là 6,12 (Hình~\ref{fig:drift}). Phụ lục~\ref{app:posthoc} thử hai cách cập nhật mô hình như một phân tích khám phá.
+
+\subsection{Chọn mô hình theo mục đích sử dụng}
+Mục tiêu nghiên cứu và mục tiêu vận hành có thể dẫn tới lựa chọn khác nhau (Bảng~\ref{tab:purpose}). M1 là mô hình chính vì có AP gộp cao nhất và Brier thấp nhất; nếu mục tiêu duy nhất là số vụ bắt được ở một ngân sách đã định, XGBoost và iRF thành phần bắt 65/78 so với 64/78 của M1 ở nhóm 1\% trên test. M0 phù hợp khi cần hệ số đọc được và chạy được trên Spark.
+
+
+\section{Kết luận}\label{sec:conclusion}
+\textbf{Q1.} Khối lượng dữ liệu báo cáo quý hiện tại nằm trong khả năng xử lý của một máy: Parquet Zstd theo quý chiếm 514 MB, toàn panel khoảng 1,1 GB trong bộ nhớ, và pipeline thực cho giai đoạn test chạy khoảng 4 giây. Polars nhanh hơn pandas khoảng 10 lần, phần lớn nhờ tối ưu truy vấn lazy; Spark local cho cùng kết quả nhưng chậm hơn. Hạ tầng phân tán đáng cân nhắc khi dữ liệu vượt bộ nhớ một máy hoặc khi cần chạy song song nhiều lượt fit lại.
+
+\textbf{Q2.} Khó khăn chính của panel dài hạn là định nghĩa và cách ghi nhận thay đổi giữa các thời kỳ: thu nhập lũy kế từ đầu năm, quý 1985 trùng lặp, số dư âm sai định nghĩa, đổi biểu mẫu năm 2001 và các điểm gãy định nghĩa năm 2009, 2020. Pipeline xử lý bằng quy tắc theo tài liệu FDIC/FFIEC, độ trễ một quý, phân loại lý do rời panel và tiền xử lý học trên train; gate sửa bản ghi và phép kiểm cắt lịch sử không phát hiện rò rỉ, trong giới hạn của một panel xấp xỉ đúng thời điểm trên dữ liệu đã sửa.
+
+\textbf{Q3.} Trên 2013Q1--2025Q2, M1 đạt AP 0,296 so với 0,181 của benchmark CAMELS và đưa 64/78 ngân hàng phá sản vào nhóm 1\% mỗi quý (M0: 50/78 với cùng số cảnh báo), trung vị khoảng 9 tháng trước ngày phá sản. Mô hình bắt tốt các ngân hàng suy yếu dần về vốn và tài sản có vấn đề, nhưng xếp thấp các vụ rút tiền năm 2023 và các vụ gian lận.
+
+\textbf{Giới hạn.} Chi phí rà soát là proxy và phần tổn thất tránh được nhờ cảnh báo chưa ước lượng được; xác suất của M1 lệch theo khoảng; quan sát sáp nhập giữa chừng không có nhãn, chưa kiểm độ nhạy với cách gán 0; và lưới trên fold nội bộ cho thấy bộ thành phần đã khóa không phải tổ hợp tốt nhất, nhưng cấu hình được giữ vì test đã chấm.
+
+\textbf{Hàm ý cho Việt Nam.} (i) Ngân hàng Nhà nước cần lưu lịch sử phiên bản và ngày nhận của từng báo cáo, thay vì giả định độ trễ. (ii) Vì số vụ đổ vỡ chính thức rất ít và ngân hàng yếu thường được xử lý bằng sáp nhập hoặc kiểm soát đặc biệt, nhãn nên là một thang các sự kiện giám sát, và chế độ kế toán, phân loại nợ trong nước cần được ánh xạ trước khi dựng biến. (iii) Cần theo dõi dịch chuyển phân phối và giám sát thanh khoản tần suất cao riêng.
+
+\clearpage
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\startappendix
+\section{Fit lại hằng năm (H1) và chi phí vốn dạng phân vị (H2)}\label{app:posthoc}
+Phụ lục này mô phỏng hai cách cập nhật mô hình theo thời gian. Đây là phân tích khám phá, được thiết kế sau khi đã xem kết quả test của M1, nên không phải bằng chứng xác nhận hiệu năng; kết quả chính vẫn là lượt đánh giá một lần của M1 ở Mục~\ref{sec:models}. Câu hỏi của phụ lục là liệu cập nhật mô hình hoặc xử lý dịch chuyển phân phối có khắc phục được sự suy giảm sau 2020 hay không.
+
+\paragraph{H1: fit lại hằng năm (walk-forward)} Mỗi năm $Y$ từ 2013 đến 2025, công thức M1 được fit lại trên mọi nhãn đã đủ kỳ quan sát trước 31/12/$(Y-1)$, với quý dự báo đầu tiên vẫn là 2002Q2. Tiền xử lý, bộ chọn biến và ba mô hình được học lại trên train của năm đó; tham số mặc định và trọng số 0,26/0,58/0,16 của M1 giữ nguyên. Thiết kế này mô phỏng việc cập nhật mô hình hằng năm. Bảng~\ref{tab:wf} so H1 với M1 trên cùng tập dòng.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{H1 (walk-forward) so với M1 trên 2013Q1--2025Q2}\label{tab:wf}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Giai đoạn & Mô hình & AP [KTC 95\%] & \makecell[r]{AP/tỷ lệ\\dương} & ROC-AUC & \makecell[r]{Bắt ở\\1\% / 5\%} & \makecell[r]{Trung vị\\sớm (ngày)}\\
+\midrule
+2013Q1--2025Q2 & M1 & 0,296 [0,207; 0,394] & 302 & 0,927 & 64 / 69 & 277\\
+ & H1 (walk-forward) & 0,343 [0,254; 0,454] & 351 & 0,930 & 68 / 68 & 289\\
+2013--2019 & M1 & 0,326 [0,233; 0,434] & 252 & 0,967 & 61 / 64 & 263\\
+ & H1 (walk-forward) & 0,396 [0,297; 0,513] & 306 & 0,969 & 64 / 64 & 286\\
+2020--2025Q2 & M1 & 0,157 [0,016; 0,377] & 340 & 0,732 & 6 / 8 & 256\\
+ & H1 (walk-forward) & 0,133 [0,023; 0,352] & 288 & 0,742 & 7 / 7 & 209\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Chênh lệch AP H1 trừ M1 theo bootstrap ghép cặp CERT: toàn kỳ +0,047 [0,004; 0,091]; 2013--2019 +0,071 [0,024; 0,119]; 2020--2025Q2 $-0{,}024$ [$-0{,}074$; 0,029]. Xác suất trung bình của H1 là 0,094\%, so với tỷ lệ dương 0,098\%. Nguồn: \evidence{outputs/temporal/refit_temporal.csv}, \evidence{outputs/refit_bootstrap.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Lợi ích về AP của việc fit lại hằng năm chủ yếu được ghi nhận trong giai đoạn 2013--2019. Với giai đoạn sau 2020, chưa có bằng chứng cho thấy H1 cải thiện AP so với M1: khoảng tin cậy của chênh lệch chứa 0, và một nửa số vụ vẫn nằm ngoài nhóm 1\%. So sánh này đổi cùng lúc lượng dữ liệu học và việc chọn lại biến, nên không tách được tác động của từng yếu tố.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.5\linewidth]{fig6_calibration.pdf}
+\caption{Hiệu chỉnh xác suất trên test}\label{fig:calibration}
+\papernotes{Mỗi điểm là một khoảng xác suất cố định (0; 0,05\%; 0,1\%; 0,2\%; 0,5\%; 1\%; 2\%; 5\%; 10\%; 100\%], vẽ tỷ lệ phá sản quan sát theo xác suất trung bình trong khoảng; đường chấm là hiệu chỉnh hoàn hảo; thang log hai trục. Nguồn: \evidence{report/evidence/fig6_reliability.csv}.}
+\end{figure}
+
+\paragraph{H2: chi phí vốn dạng phân vị} Biến chi phí vốn trôi mạnh theo chế độ lãi suất (Phụ lục, Hình~\ref{fig:drift}). Một quy tắc chỉ dùng dữ liệu phát triển (train 2002Q2--2009Q4 và Validation 2011) chọn biến cần đổi sang phân vị: PSI giữa train và 2011 lớn hơn 0,25, và phân vị tách ngân hàng phá sản tốt hơn mức gốc ($|\mathrm{AUC}-0{,}5|$ lớn hơn). Quy tắc chọn đúng một biến: chi phí vốn (PSI 2,61; AUC 0,753 lên 0,826). H2 giữ nguyên mọi thiết lập của H1, chỉ đổi chi phí vốn và EWMA của nó thành phân vị trong quý so với các ngân hàng đủ điều kiện; EWMA tính từ các phân vị của quý trước.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{H2 so với H1 và M1 trên 2013Q1--2025Q2}\label{tab:posthoc}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Mô hình & AP & ROC-AUC & Chênh lệch AP [KTC 95\%]\\
+\midrule
+M1 & 0,2957 & 0,927 & --\\
+H1: fit lại hằng năm & 0,3430 & 0,930 & +0,047 [0,004; 0,091] so với M1\\
+H2: H1 + chi phí vốn dạng phân vị & 0,3442 & 0,927 & +0,001 [$-0{,}015$; 0,015] so với H1\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Khoảng tin cậy bootstrap ghép cặp theo CERT, 1.000 lần, seed 42. Nguồn: \evidence{outputs/refit_metrics.csv}, \evidence{outputs/refit_bootstrap.csv}, \evidence{outputs/percentile_rule.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+Chênh lệch AP giữa H2 và H1 nhỏ, và khoảng tin cậy chứa cả giá trị âm lẫn dương. Vì chưa ghi nhận lợi ích dự báo rõ ràng từ phép biến đổi bổ sung, H1 được ưu tiên vì đơn giản hơn trong phạm vi thử nghiệm này.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.9\linewidth]{figA1_drift.pdf}
+\caption{Dịch chuyển phân phối của mười đặc trưng trôi mạnh nhất}\label{fig:drift}
+\papernotes{PSI giữa train 2002Q2--2009Q4 và từng giai đoạn test, chia theo thập phân vị train và có một nhóm thiếu; đường chấm là mức 0,25. Nguồn: \evidence{outputs/drift.csv}.}
+\end{figure}
+
+\section{Các biện pháp chống rò rỉ và giới hạn}\label{app:process}
+Bảng~\ref{tab:process} liệt kê theo từng bước của pipeline những rủi ro rò rỉ hoặc sai lệch, cùng cách pipeline xử lý chúng. Mục đích là để người đọc đánh giá được mức độ tin cậy của từng kết quả.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Rủi ro theo bước và cách xử lý}\label{tab:process}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.17\linewidth}L{.40\linewidth}L{.39\linewidth}@{}}
+\toprule
+Bước & Rủi ro & Xử lý và ảnh hưởng\\
+\midrule
+Thu thập & API chỉ trả giá trị hiện hành, không có bản nộp gốc & Giới hạn ở mọi kết quả; độ trễ một quý không khắc phục được\\
+Làm sạch & Hai quý 1985 trùng lặp bất thường; giá trị lũy kế gián đoạn giữa năm; số dư âm sai định nghĩa; tỷ lệ FDIC trả 0 khi mẫu số trống & Quy tắc theo tài liệu FDIC/FFIEC (Bảng~\ref{tab:quality}); tự tính mọi tỷ lệ\\
+Nhãn và population & Ngân hàng biến mất không đồng nghĩa phá sản; lớp NC không có bảo hiểm & Phân loại lý do rời panel (Bảng~\ref{tab:exits}); quan sát không xác nhận được kết cục không có nhãn, chỉ tham gia xếp hạng\\
+Giai đoạn huấn luyện & Biểu mẫu 041 thay các mẫu cũ năm 2001 & Mọi quy tắc học từ dữ liệu dùng cùng giai đoạn quý dự báo 2002Q2--2009Q4\\
+Tiền xử lý panel & Trần tỷ lệ chi phí/thu nhập và donor KNN có thể mang thông tin tương lai & Học trên dòng train; donor là dòng train có ngày trước ngày dự báo (gate 4)\\
+Nguồn gốc biến & Rò rỉ thông tin nếu chọn biến dựa trên nghiên cứu dùng dữ liệu giai đoạn test & Biến được xếp hạng A/B/C; không dựa vào nghiên cứu có dữ liệu chồng test; bỏ biến tiền gửi không bảo hiểm\\
+Chọn cấu hình & Chọn nhiều lần trên cùng một tập làm kết quả lạc quan \citep{cawley2010} & Biến, tham số và trọng số chọn trên fold tiến trong train; 2011 chỉ kiểm tra cấu hình và chọn ngưỡng\\
+Hiệu chỉnh xác suất & Hiệu chỉnh sau khi fit có thể học trên dữ liệu chấm & Không dùng; M1 có hiệu chỉnh tổng thể tốt nhưng lệch theo khoảng xác suất (Mục~\ref{sec:models})\\
+Chấm test & Nhìn kết quả test rồi sửa mô hình & Cấu hình và ngưỡng ghi vào \texttt{config/models.json} trước khi chấm (gate 5); kết quả ghi mốc tham chiếu (gate 10)\\
+Đo hiệu năng & Kết quả trung gian được dùng lại giữa các lần đo & Làm nóng Spark trước khi đo và tạo kế hoạch truy vấn mới cho mỗi lần đo\\
+Giải trình & SHAP và PDP chạy trên quan sát test & Mô hình chính không fit lại và không chọn gì từ kết quả; mẫu SHAP giàu quan sát dương; H1/H2 là phân tích khám phá\\
+\bottomrule
+\end{tabular}
+\end{threeparttable}
+\end{table}
+
+Notebook nộp kết thúc bằng 10 gate an toàn, mỗi gate báo PASS hoặc FAIL kèm lý do: (1) dữ liệu đủ và tải tiếp được, có phép thử sửa một byte để chứng minh gate phát hiện file bị đổi; (2) không nhìn trước: nhân đôi tài sản trong một báo cáo về sau làm đổi biến của chính báo cáo đó nhưng không đổi đầu vào của dự báo trước; (3) tách thời gian và chân trời nhãn; (4) tiền xử lý chỉ học trên train; (5) cấu hình, bộ biến, trọng số và ngưỡng trùng bản đã khóa; (6) Polars, pandas và Spark khớp nhau; (7) M0 khớp MLlib; (8) ngưỡng chi phí chọn trên validation; (9) điểm tăng khi giảm vốn 20\% và tăng nhiều hơn khi giảm 60\%; và (10) panel, dự báo Validation 2011, điểm test và hai mô hình phụ lục tái tạo đúng mốc tham chiếu (\evidence{reference/results.json}).
+
+\section{Ba mô hình thành phần của ensemble M1}\label{app:config}
+\begin{table}[H]
+\centering
+\begin{threeparttable}
+\caption{Ba mô hình thành phần của ensemble M1}\label{tab:config}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.14\linewidth}L{.40\linewidth}L{.40\linewidth}@{}}
+\toprule
+Thành phần & Bộ biến & Tham số\\
+\midrule
+iRF (0,26) & 15 biến đầu theo độ quan trọng Gini của random forest 64 cây & 150 cây, sâu 8, lá $\ge$ 20, 2 vòng, seed 42 \citep{imodels,basu2018}\\
+Logistic (0,58) & 52 biến có hệ số khác 0 trong một logistic L1 riêng dùng để chọn biến ($C=0{,}1$) & Logistic dự báo: $C=1$, chuẩn hóa, không trọng số lớp\\
+XGBoost (0,16) & 40 biến đầu theo cùng random forest & 300 cây, sâu 3, tốc độ học 0,05, \texttt{min\_child\_weight} 20, \texttt{reg\_lambda} 10, giữ NaN \citep{chen2016}\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Cả ba thành phần học trên train 2002Q2--2009Q4 (264.632 dòng). 15 biến của iRF: vốn cấp 1/tài sản bình quân, vốn chủ sở hữu/tài sản cùng EWMA, phân vị ngành và thay đổi 4 quý của nó, tài sản có vấn đề/tài sản cùng thay đổi và độ biến động 4 quý, nợ xấu/dư nợ cùng thay đổi và độ biến động 4 quý, ROA và thay đổi 4 quý, mức nợ xấu chung của bang, và cho vay xây dựng và phát triển/tài sản. M2 dùng cùng bộ biến với tham số tune: logistic $C=0{,}1$; XGBoost sâu 4, \texttt{min\_child\_weight} 10, \texttt{reg\_lambda} 15; iRF giữ mặc định. Trọng số học bằng ensemble selection trên 31.984 dòng ngoài fold 2009H1/H2. Cấu hình khóa: \evidence{config/models.json}; code: \evidence{src/models.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\section{Hồ sơ dữ liệu trước và sau làm sạch}\label{app:profiles}
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Tỷ lệ thiếu (\%) theo thời kỳ báo cáo của các trường panel sử dụng}\label{tab:missing_period}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Trường & 1984--1993 & 1994--2001 & 2002--2009 & 2010--2012 & 2013--2026\\
+\midrule
+ASSET & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+EQ & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+LIAB & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+DEP & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+LNLSGR & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+LNLSNET & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+NCLNLS & 0,38 & 0,00 & 0,00 & 0,00 & 0,00\\
+LNATRES & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+ORE & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+CHBAL & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+SC & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+OTHBOR & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+BRO & 2,15 & 0,28 & 0,21 & 0,22 & 0,31\\
+FREPP & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+INTAN & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+RBC1AAJ & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+NETINC & 0,30 & 0,28 & 0,21 & 0,22 & 0,31\\
+INTINC & 0,30 & 0,28 & 0,21 & 0,22 & 0,31\\
+EINTEXP & 0,57 & 0,28 & 0,21 & 0,22 & 0,31\\
+NONII & 0,30 & 0,28 & 0,21 & 0,22 & 0,31\\
+NONIX & 0,30 & 0,28 & 0,21 & 0,22 & 0,31\\
+ELNATR & 6,19 & 0,28 & 0,21 & 0,22 & 0,31\\
+ERNAST & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+NOIJQ & 0,30 & 0,28 & 0,21 & 0,22 & 0,31\\
+EQUPGR & 0,22 & 0,28 & 0,21 & 0,22 & 0,31\\
+LNRECONS & 0,22 & 0,28 & 0,17 & 0,00 & 0,00\\
+LNRENRES & 0,22 & 0,28 & 0,17 & 0,00 & 0,00\\
+LNCI & 0,00 & 0,00 & 0,00 & 0,00 & 0,00\\
+LNCON & 0,19 & 0,28 & 0,21 & 0,22 & 0,31\\
+DEPUNINS & 2,85 & 0,00 & 0,00 & 0,00 & 0,00\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{30 trong 50 trường panel dùng; các trường còn lại là định danh và mô tả. Tỷ lệ dòng thiếu trên mọi báo cáo của thời kỳ. Nguồn: \evidence{outputs/quality/missing_by_period.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Hồ sơ các trường chính trước và sau làm sạch, báo cáo 2001Q1--2025Q1}\label{tab:field_ba}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{Trước} & \multicolumn{4}{c}{Sau}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Trường & Thiếu (\%) & Âm & Trung vị & Lớn nhất & Thiếu (\%) & Âm & Trung vị & Lớn nhất\\
+\midrule
+ASSET & 0,00 & 0 & 156.034 & 3.643.099.000 & 0,00 & 0 & 156.034 & 3.643.099.000\\
+EQ & 0,25 & 383 & 16.523 & 317.802.000 & 0,25 & 383 & 16.523 & 317.802.000\\
+LNLSGR & 0,00 & 0 & 97.948 & 1.367.948.000 & 0,00 & 0 & 97.948 & 1.367.948.000\\
+NCLNLS & 0,00 & 0 & 677 & 65.914.905 & 0,00 & 0 & 677 & 65.914.905\\
+LNATRES & 0,25 & 4 & 1.251 & 32.071.000 & 0,25 & 4 & 1.251 & 32.071.000\\
+ORE & 0,25 & 113 & 40,00 & 5.794.000 & 0,25 & 0 & 40,00 & 5.794.000\\
+CHBAL & 0,00 & 2 & 8.537 & 760.259.000 & 0,00 & 0 & 8.537 & 760.259.000\\
+SC & 0,00 & 11 & 27.695 & 941.778.000 & 0,00 & 0 & 27.695 & 941.778.000\\
+INTAN & 0,25 & 10 & 0,00 & 79.167.395 & 0,25 & 0 & 0,00 & 79.167.395\\
+OTHBOR & 0,00 & 0 & 2.000 & 253.149.000 & 0,00 & 0 & 2.000 & 253.149.000\\
+RBC1AAJ & 0,00 & 173 & 9,93 & 21.370 & 0,00 & 173 & 9,93 & 100\\
+NETINC (số quý) & 0,25 & 62.751 & 709 & 52.502.000 & 0,25 & 72.091 & 325 & 16.678.000\\
+INTINC (số quý) & 0,25 & 11 & 4.154 & 169.911.000 & 0,72 & 189 & 1.873 & 43.688.000\\
+EINTEXP (số quý) & 0,25 & 31 & 926 & 74.797.000 & 0,72 & 193 & 421 & 19.553.000\\
+NONIX (số quý) & 0,25 & 91 & 2.511 & 83.084.000 & 0,72 & 363 & 1.132 & 22.381.000\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Đơn vị nghìn USD, riêng RBC1AAJ là \%. ``Số quý'': trường YTD sau khi quy đổi về số quý; số quý thiếu tăng nhẹ vì quý có điểm gián đoạn YTD bị để trống, và số âm tăng vì lỗ trong một quý là giá trị thật. ORE, CHBAL, SC, INTAN âm được chặn về 0; RBC1AAJ được chặn trên tại 100. Nguồn: \evidence{outputs/quality/field_before_after.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Hồ sơ các biến chính trên train trước và sau giới hạn giá trị cực đoan}\label{tab:feature_ba}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Biến & Thiếu (\%) & P1 & Trung vị & P99 & Nhỏ nhất & Lớn nhất & \makecell[r]{Giới hạn\\dưới} & \makecell[r]{Giới hạn\\trên} & \makecell[r]{Bị cắt\\(\%)}\\
+\midrule
+\texttt{leverage\_ratio} & 0,00 & 5,89 & 9,48 & 59,15 & -10,26 & 100,00 & -- & -- & 0,00\\
+\texttt{eq\_assets} & 0,00 & 5,90 & 9,87 & 54,62 & -8,70 & 100,00 & -- & -- & 0,00\\
+\texttt{npa\_assets} & 0,00 & 0,00 & 0,50 & 7,65 & 0,00 & 51,08 & -- & -- & 0,00\\
+\texttt{noncurrent\_loans} & 0,00 & 0,00 & 0,60 & 9,01 & 0,00 & 100,00 & -- & -- & 0,00\\
+\texttt{roa\_ttm} & 1,27 & -3,85 & 0,93 & 3,41 & -6.154,73 & 363,58 & -5,64 & 5,53 & 1,00\\
+\texttt{noi\_ttm\_assets} & 0,10 & -6,09 & 0,91 & 3,35 & -6.154,73 & 363,58 & -9,94 & 5,32 & 1,00\\
+\texttt{funding\_cost\_ttm\_assets} & 2,61 & 0,39 & 2,01 & 3,94 & -0,16 & 332,71 & -- & 4,17 & 0,50\\
+\texttt{loans\_deposits} & 0,02 & 6,98 & 80,31 & 152,03 & -12,30 & 11.630.805,00 & -- & 221,24 & 0,50\\
+\texttt{reserve\_loans} & 0,00 & 0,00 & 1,22 & 4,75 & 0,00 & 100,00 & -- & 6,09 & 0,50\\
+\texttt{npa\_assets\_chg4} & 1,59 & -2,06 & 0,00 & 4,82 & -21,30 & 39,35 & -2,75 & 6,70 & 1,00\\
+\texttt{eq\_assets\_chg4} & 1,59 & -17,38 & -0,01 & 5,74 & -93,13 & 89,50 & -30,78 & 9,20 & 1,00\\
+\texttt{state\_npl\_stress} & 1,01 & -0,35 & 0,06 & 2,51 & -1,40 & 4,61 & -0,42 & 2,72 & 1,00\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{264.632 quan sát train 2002Q2--2009Q4; đơn vị theo định nghĩa từng biến (phần lớn là \%). Giới hạn là phân vị 0,5\% / 99,5\% học trên train cho logistic của M1; ``--'' là biến không bị giới hạn ở phía đó. Sau bước này, giá trị thiếu của logistic và iRF được điền (LOCF rồi KNN), nên tỷ lệ thiếu sau xử lý bằng 0; XGBoost giữ giá trị thiếu. Nguồn: \evidence{outputs/feature_before_after.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Đầy đủ các metrics của mọi mô hình trên Validation 2011 và test}\label{tab:allmetrics}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Mô hình & AP & \makecell[r]{AP theo\\năm} & ROC-AUC & Brier & Log-loss & \makecell[r]{p TB\\(\%)} & \makecell[r]{Vụ ở\\1\%} & \makecell[r]{Vụ ở\\5\%} & \makecell[r]{Precision\\1\% (\%)}\\
+\midrule
+\multicolumn{10}{@{}l}{\textit{Validation 2011 (29.306 quan sát có nhãn, 117 vụ)}}\\
+M1 & 0,550 & 0,550 & 0,992 & 0,00571 & 0,0194 & 0,989 & 81/117 & 117/117 & 48,5\\
+M2 & 0,536 & 0,536 & 0,992 & 0,00583 & 0,0199 & 1,119 & 78/117 & 117/117 & 47,8\\
+iRF thành phần & 0,526 & 0,526 & 0,992 & 0,00741 & 0,0253 & 1,948 & 74/117 & 117/117 & 47,5\\
+Logistic thành phần & 0,517 & 0,517 & 0,990 & 0,00626 & 0,0224 & 0,576 & 83/117 & 117/117 & 50,2\\
+XGBoost thành phần & 0,463 & 0,463 & 0,989 & 0,00634 & 0,0216 & 0,907 & 74/117 & 117/117 & 43,4\\
+M0: logit CAMELS & 0,278 & -- & 0,975 & -- & -- & 1,597 & -- & -- & --\\
+M0 trên MLlib & 0,278 & -- & 0,975 & -- & -- & 1,592 & -- & -- & --\\
+GBT trên MLlib & 0,280 & -- & 0,984 & -- & -- & 4,325 & -- & -- & --\\
+\addlinespace[2pt]
+\multicolumn{10}{@{}l}{\textit{Test 2013Q1--2025Q2 (262.624 quan sát có nhãn, 78 vụ)}}\\
+M1 & 0,296 & 0,286 & 0,927 & 0,00084 & 0,0043 & 0,103 & 64/78 & 69/78 & 6,7\\
+M2 & 0,288 & 0,285 & 0,930 & 0,00084 & 0,0044 & 0,122 & 64/78 & 68/78 & 6,7\\
+iRF thành phần & 0,220 & 0,255 & 0,919 & 0,00104 & 0,0056 & 0,323 & 65/78 & 68/78 & 6,8\\
+Logistic thành phần & 0,241 & 0,267 & 0,931 & 0,00090 & 0,0051 & 0,025 & 63/78 & 69/78 & 6,7\\
+XGBoost thành phần & 0,271 & 0,292 & 0,945 & 0,00091 & 0,0048 & 0,023 & 65/78 & 69/78 & 6,8\\
+M0: logit CAMELS & 0,181 & -- & 0,920 & -- & -- & 0,311 & -- & -- & --\\
+M0 trên MLlib & 0,181 & -- & 0,920 & -- & -- & 0,309 & -- & -- & --\\
+GBT trên MLlib & 0,122 & -- & 0,927 & -- & -- & 2,353 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Nhóm 1\%/5\% chọn theo quý trong mọi quan sát chấm được (kể cả không nhãn); precision là tỷ lệ cảnh báo trúng trên tổng số cảnh báo ở nhóm 1\%. M0 và các mô hình MLlib chỉ báo các chỉ số xếp hạng và xác suất trung bình. Nguồn: \evidence{outputs/validation_metrics.csv}, \evidence{outputs/test_summary.csv}, \evidence{outputs/benchmark/metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\section{Tái lập và công bố việc dùng công cụ hỗ trợ}\label{sec:repro}
+Repo nộp gồm notebook \texttt{FDIC\_final\_pipeline.ipynb}, \texttt{README.md}, \texttt{requirements.txt}, báo cáo này, code trong \texttt{src/} và cấu hình đã khóa trong \texttt{config/models.json}. Notebook chạy toàn bộ pipeline theo thứ tự đề bài, với các gate chạy tại từng bước và tổng hợp ở cuối; lần đầu đặt \texttt{RUN\_DOWNLOAD = True} để tải dữ liệu, các lần sau chỉ kiểm SHA-256. Toàn bộ notebook chạy khoảng hai giờ rưỡi (Python 3.11, Polars 2.1.0, pandas 2.3.3, PySpark 4.3.0, scikit-learn 1.7.2, XGBoost 3.2.0, imodels 3.0.4; seed 42). Dữ liệu và mô hình đã fit không đưa vào repo; gate tái tạo so mỗi lần chạy với mốc ghi ở lượt đánh giá test của cấu hình đã khóa (\texttt{reference/results.json}), nên mọi khác biệt, ví dụ khi FDIC sửa số liệu cũ, đều hiện ra. Repo GitHub công khai chưa được tạo.
+
+Code được viết với sự hỗ trợ của Codex (OpenAI) và Claude (Anthropic); Claude cũng audit code, chạy các bước kiểm tra và soạn bản thảo. Người viết duyệt các quyết định phương pháp. Dàn trang dựa trên \evidence{pmichaillat/latex-paper} (MIT).
+
+\FloatBarrier
+
+\section{Hình và bảng bổ sung}\label{app:extra}
+Các hình và bảng dưới đây bổ sung cho phần chính; mỗi hình, bảng được dẫn chiếu tại mục liên quan.
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Tập 63 biến ứng viên theo nhóm và hạng nguồn gốc}\label{tab:features}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.18\linewidth}L{.47\linewidth}L{.06\linewidth}L{.23\linewidth}@{}}
+\toprule
+Nhóm & Biến (ví dụ) & Hạng & Nguồn\\
+\midrule
+Chỉ tiêu tài chính truyền thống & eq\_assets, reserve\_loans, roa\_ttm, npa\_assets, securities\_assets, brokered\_assets, log\_assets, cash\_assets, 7 nhóm cho vay (15 biến) & A & \citep{colewhite2011,colegunther1993}\\
+Chất lượng tài sản & noncurrent\_loans, ore\_assets & A & \citep{colegunther1993}\\
+Nguồn vốn, khu vực & funding\_cost\_ttm\_assets, borrowed\_assets, state\_npl\_stress & A$^{*}$ & \citep{colegunther1993}\\
+Tỷ lệ CAMELS khác & loans\_assets, loans\_deposits, retained\_earnings\_assets, nim, provision, efficiency, noi, leverage\_ratio & B & \citep{clearyhebb2016,jingfang2018}\\
+Thay đổi theo thời gian & *\_chg1 (4), *\_chg4 (8) & B & \citep{jingfang2018}\\
+Cấu trúc và động thái & fedfunds\_repo, log\_offices, log\_age, tăng trưởng tài sản và tiền gửi, cổ tức; *\_vol4, *\_d2, *\_ewma; *\_peerpct (5) & C & Kiến thức chuyên môn\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Tổng: A = 20, B = 20, C = 23 biến. $^{*}$Hạng A theo khái niệm; cách đo cụ thể do báo cáo xây dựng. Bộ biến của từng mô hình: \evidence{config/models.json}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig3_processing.pdf}
+\caption{Thời gian xử lý theo engine và theo quy mô dữ liệu}\label{fig:processing}
+\papernotes{(A) Trung vị ba lần chạy toàn chuỗi biến đổi lõi. (B) Thời gian Polars và pandas khi nhân bản panel. Nguồn: \evidence{benchmark.csv}, \evidence{scaling.csv} trong \evidence{outputs/processing/}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Benchmark logit CAMELS: scikit-learn và Spark MLlib}\label{tab:mllib}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Validation 2011} & \multicolumn{2}{c}{Test 2013--2025Q2} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Mô hình & AP & ROC-AUC & AP & ROC-AUC & Fit (s)\\
+\midrule
+Logistic, scikit-learn & 0,2783 & 0,9754 & 0,1806 & 0,9198 & --\\
+Logistic, MLlib & 0,2784 & 0,9755 & 0,1808 & 0,9198 & 7,4\\
+GBT, MLlib & 0,2799 & 0,9841 & 0,1224 & 0,9274 & 24,3\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Train 264.632 quan sát (1.115 quan sát dương), validation 29.306, test 262.624 quan sát có nhãn. Hệ số của hai logistic trùng dấu và gần như trùng giá trị. Nguồn: \evidence{outputs/benchmark/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig7_cost.pdf}
+\caption{Chọn ngưỡng theo chi phí trên 2011 và kết quả khi áp lên test}\label{fig:cost}
+\papernotes{(A) $L(t)$ của M1 trên Validation 2011 với $h=4$ giờ, $\rho=0{,}5$, ba mức $\alpha$; chấm tròn là ngưỡng chọn. (B) Số cảnh báo và số vụ nhận diện kịp trên test ở ba ngưỡng đó. Nguồn: \evidence{report/evidence/fig7_dev_loss.csv}, \evidence{outputs/cost/m1_cost_scenarios.csv}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig10_pdp.pdf}
+\caption{Partial dependence của điểm M1 theo bốn biến}\label{fig:pdp}
+\papernotes{Điểm M1 trung bình trên 3.000 dòng test ngẫu nhiên khi đặt một biến bằng giá trị trên trục hoành, các biến khác giữ nguyên; lưới từ phân vị 2\% đến 98\%. Vạch dưới trục là các thập phân vị của biến. Nguồn: \evidence{outputs/xai/m1_pdp.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Mô hình theo mục đích sử dụng, trên Validation 2011 và test 2013Q1--2025Q2}\label{tab:purpose}
+\footnotesize\setstretch{1.0}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{.15\linewidth}L{.14\linewidth}L{.15\linewidth}L{.25\linewidth}L{.25\linewidth}@{}}
+\toprule
+Mục đích & Chỉ số & Mô hình & Validation 2011 & Test 2013Q1--2025Q2\\
+\midrule
+Xếp thứ tự ưu tiên rà soát & AP gộp; số vụ ở 1\% & M1 (kết quả chính) & AP 0,550, cao nhất; 81/117 vụ ở 1\% & AP 0,296; 64/78 vụ ở 1\%\\
+Chất lượng xác suất & Brier, log-loss, hiệu chỉnh & M1 & Brier 0,00571 và log-loss 0,0194, tốt nhất & Brier 0,000840; p TB bằng 1,05 lần tỷ lệ phá sản; lệch theo khoảng (Mục~\ref{sec:models})\\
+Minh bạch, triển khai phân tán & Hệ số đọc được; chạy MLlib & M0: benchmark & AP 0,278 & AP 0,181; MLlib khớp scikit-learn\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Đối chứng M2 (trung bình đều các mô hình đã tune) không vượt M1 ở chỉ số nào trên Validation 2011 (AP 0,536; Brier 0,00583; log-loss 0,0199). Nguồn: \evidence{outputs/validation_metrics.csv}, \evidence{outputs/test_summary.csv}, \evidence{outputs/benchmark/metrics.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Phân loại ngân hàng rời panel và cách đưa vào nhãn, 1984--2026Q2}\label{tab:exits}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{.27\linewidth}R{.10\linewidth}L{.55\linewidth}@{}}
+\toprule
+Nhóm & CERT & Vai trò trong nhãn\\
+\midrule
+Phá sản (RESTYPE = FAILURE) & 2.839 & Quan sát dương nếu ngày phá sản thuộc (quý dự báo, quý dự báo + 4 quý]\\
+Hỗ trợ rồi ngừng báo cáo & 235 & Không tính là phá sản; chặn nhãn dương nếu hỗ trợ xảy ra trước phá sản\\
+Sáp nhập có bên kế nhiệm & 15.869 & Không phải phá sản; quan sát chỉ là âm khi ngân hàng còn báo cáo ở cuối chân trời\\
+Đóng cửa khác, chưa xác minh & 595 & Bị kiểm duyệt (không gán nhãn)\\
+Rời panel, không rõ lý do & 213 & Bị kiểm duyệt\\
+Còn báo cáo ở 2026Q2 & 4.313 & Nhãn trống khi chân trời vượt 30/6/2026\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Tổng 24.064 CERT. Population chỉ gồm các lớp ngân hàng có bảo hiểm FDIC theo BKCLASS của chính báo cáo (N, NM, SM, SB, SI, SL); loại chi nhánh ngân hàng nước ngoài (OI) và 7.834 dòng NC không có bảo hiểm, không có sự kiện nào. Nguồn: \evidence{src/panel.py}, \evidence{src/dataset.py}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Thời gian chạy cùng chuỗi biến đổi và kiểm tra khớp kết quả}\label{tab:processing}
+\small\setstretch{1.0}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Engine & Thời gian (s) & $\times$1 (s) & $\times$2 (s) & $\times$4 (s)\\
+\midrule
+Polars lazy (\texttt{scan\_parquet}) & 0,078 & 0,091 & 0,158 & 0,343\\
+pandas & 0,793 & 0,880 & 1,683 & 4,021\\
+PySpark 4.3.0, \texttt{local[*]}, đã làm nóng & 1,485 & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{Khớp kết quả: 20/20 cột so sánh (dòng và bảng quý, Polars với pandas và với Spark), sai lệch tuyệt đối lớn nhất 0. Cột 2 là phép đo chính; cột $\times$1/$\times$2/$\times$4 nhân bản panel 1, 2, 4 lần (1,68; 3,37; 6,73 triệu dòng) trong một lượt đo riêng. Dữ liệu vào của Polars chiếm 104, 207, 415 MB trong bộ nhớ; của pandas 194, 388, 777 MB. Nguồn: \evidence{outputs/processing/}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig1_timeline.pdf}
+\caption{Thiết kế chia tập theo thời gian}\label{fig:timeline}
+\papernotes{Trục ngang là năm của ngày dự báo. Ô gạch chéo là khoảng trống một năm giữa các tập, để nhãn bốn quý của tập trước đủ kỳ quan sát trước khi tập sau bắt đầu. Bốn fold tiến trong train dùng cho tuning và chọn trọng số, mỗi fold học trên nhãn đã đủ kỳ quan sát trước phần được đánh giá. Thiết kế fit lại hằng năm nằm ở Phụ lục~\ref{app:posthoc}. Nguồn: \evidence{src/dataset.py}, \evidence{config/models.json}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig9_shap_cases.pdf}
+\caption{Giải thích cục bộ cho ba vụ phá sản}\label{fig:shapcases}
+\papernotes{Năm biến có đóng góp lớn nhất và phần còn lại, đơn vị điểm phần trăm; đỏ làm điểm tăng, xanh làm điểm giảm; giá trị biến ghi sau dấu bằng, theo đơn vị của từng biến (Mục~\ref{sec:features}). Mức nền 0,18\% là điểm M1 khi các biến ở mức tham chiếu. Nguồn: \evidence{outputs/xai/m1_shap_cases.csv}.}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{fig5_oot.pdf}
+\caption{Xếp hạng trên test: đường precision--recall và AP theo năm}\label{fig:oot}
+\papernotes{(A) Đường PR theo dòng của M1 và ba thành phần, 262.624 quan sát có nhãn; đường chấm ngang là tỷ lệ phá sản 0,098\%. (B) AP theo năm dự báo của M1; số dưới trục là số ngân hàng phá sản có dòng dương trong năm. Năm 2021 không có dòng dương. Nguồn: \evidence{outputs/test_summary.csv}, \evidence{report/evidence/fig5_annual_ap.csv}.}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Độ bền theo thời gian của M1 trên test}\label{tab:temporal}
+\small\setstretch{1.0}\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Giai đoạn & Vụ & \makecell[r]{Tỷ lệ\\dương (\%)} & \makecell[r]{AP\\{[KTC 95\%]}} & \makecell[r]{AP/tỷ lệ\\dương} & \makecell[r]{ROC-\\AUC} & \makecell[r]{Bắt ở\\1\% / 5\%} & \makecell[r]{Cảnh báo\\không trúng/quý} & \makecell[r]{Trung vị\\sớm (ngày)}\\
+\midrule
+\makecell[l]{2013Q1--2025Q2\\(chính)} & 78 & 0,098 & \makecell[r]{0,296\\{[0,207; 0,394]}} & 302 & 0,927 & 64 / 69 & 50,0 & 277\\
+2013--2019 & 67 & 0,129 & \makecell[r]{0,326\\{[0,233; 0,434]}} & 252 & 0,967 & 61 / 64 & 53,8 & 263\\
+2020--2025Q2 & 14 & 0,046 & \makecell[r]{0,157\\{[0,016; 0,377]}} & 340 & 0,732 & 6 / 8 & 45,3 & 256\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{KTC: khoảng tin cậy bootstrap 1.000 lần theo CERT (mỗi ngân hàng giữ mọi dòng của mình), seed 42. Cảnh báo không trúng tính ở ngân sách 1\%, gồm cảnh báo sai đã xác nhận và cảnh báo vào quan sát không nhãn. Trung vị sớm: số ngày từ quý dự báo đầu tiên ngân hàng vào nhóm 1\% (trong chân trời bốn quý) đến ngày phá sản, trên các vụ bắt được. Nguồn: \evidence{outputs/temporal/temporal_robustness.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\begin{threeparttable}
+\caption{Hiệu năng ngoài mẫu theo cách đánh giá: OOB, OOT nội bộ và OOS}\label{tab:oob}
+\small\setstretch{1.0}\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}L{.25\linewidth}L{.30\linewidth}rrr@{}}
+\toprule
+& & \multicolumn{2}{c}{RF chọn biến} & M1\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-5}
+Cách đánh giá & Quan sát được chấm & AP & ROC-AUC & AP\\
+\midrule
+OOB & 264.632 quan sát train 2002Q2--2009Q4 & 0,545 & 0,971 & --\\
+OOT nội bộ 2008H1 & 16.445 & 0,215 & 0,899 & \multirow{4}{*}{0,494}\\
+OOT nội bộ 2008H2 & 16.342 & 0,426 & 0,920 & \\
+OOT nội bộ 2009H1 & 16.151 & 0,531 & 0,958 & \\
+OOT nội bộ 2009H2 & 15.833 & 0,493 & 0,966 & \\
+OOS/OOT: Validation 2011 & 29.306 & 0,541 & 0,992 & 0,550\\
+OOS/OOT: Test 2013--2025Q2 & 262.624 & -- & -- & 0,296\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\footnotesize\setstretch{1.0}
+\tabnote{RF chọn biến: random forest 64 cây, sâu 6, lá tối thiểu 15, trên cả 63 biến; mỗi fold fit lại trên phần fit của fold, validation dùng forest fit trên toàn train. AP của M1 ở dòng OOT là AP gộp của dự báo ngoài fold 2009H1 và 2009H2 (31.984 quan sát) dùng để chọn trọng số; M1 không có dự báo ngoài fold cho 2008. Tỷ lệ dương: train 0,42\%, các fold 0,67--2,1\%, 2011 0,92\%, test 0,098\%. Nguồn: \evidence{outputs/oob.json}, \evidence{config/models.json}, \evidence{outputs/validation\_metrics.csv}, \evidence{outputs/test\_summary.csv}.}
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\end{document}

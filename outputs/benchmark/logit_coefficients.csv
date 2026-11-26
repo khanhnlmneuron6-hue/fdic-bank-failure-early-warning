@@ -1,0 +1,8 @@
+feature,sklearn,mllib
+eq_assets,-0.01920542,-0.01923702
+noncurrent_loans,0.27489522,0.27501434
+reserve_loans,0.14443186,0.14363853
+roa_ttm,-0.38958307,-0.39093974
+loans_deposits,0.00372639,0.00372959
+borrowed_assets,0.01114124,0.01112223
+log_assets,0.11665876,0.11657890

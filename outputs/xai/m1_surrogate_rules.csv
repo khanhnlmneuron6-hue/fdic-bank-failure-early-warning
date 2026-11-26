@@ -1,0 +1,6 @@
+leaf,rule,rows,mean_score,failure_rate
+1,eq_assets <= 5.081,953,0.04049533,0.04931794
+8,eq_assets > 5.081 AND npa_assets > 2.581 AND npa_assets > 4.819,1510,0.00746893,0.00463576
+7,eq_assets > 5.081 AND npa_assets > 2.581 AND npa_assets <= 4.819,3249,0.00087722,0.00030779
+5,eq_assets > 5.081 AND npa_assets <= 2.581 AND npa_assets_vol4 > 0.479,4109,0.00045069,0.00048674
+4,eq_assets > 5.081 AND npa_assets <= 2.581 AND npa_assets_vol4 <= 0.479,50179,0.00016009,0.00015943

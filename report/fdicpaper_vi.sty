@@ -1,0 +1,82 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{fdicpaper_vi}[2026/11/25 Vietnamese review copy of fdicpaper.sty]
+% Same typography as the exported English report; T5 encoding carries Vietnamese diacritics.
+\RequirePackage[T5]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{tgtermes}
+\RequirePackage{newtxmath}
+\RequirePackage{microtype}
+\RequirePackage[a4paper,left=27mm,right=27mm,top=25mm,bottom=25mm,footskip=12mm]{geometry}
+\RequirePackage{setspace}
+\setstretch{1.12}
+\setlength{\parindent}{1.5em}
+\setlength{\parskip}{0pt}
+\frenchspacing
+\raggedbottom
+% No Vietnamese hyphenation patterns in this TeX runtime: break only between syllables.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\setlength{\emergencystretch}{2.5em}
+\RequirePackage{amsmath}
+\RequirePackage{booktabs,array,tabularx,threeparttable,multirow}
+\RequirePackage{graphicx}
+\RequirePackage{caption,subcaption}
+\RequirePackage{float}
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=6pt,justification=justified,singlelinecheck=false}
+\captionsetup[table]{position=top}
+\RequirePackage[section]{placeins}
+\RequirePackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection.}{.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{.7em}{}
+\titleformat{\paragraph}[runin]{\normalsize\itshape}{}{}{}[.]
+\titlespacing*{\section}{0pt}{2.0ex plus .3ex minus .2ex}{.9ex plus .1ex}
+\titlespacing*{\subsection}{0pt}{1.5ex plus .2ex minus .2ex}{.6ex plus .1ex}
+\titlespacing*{\paragraph}{0pt}{.8ex plus .2ex}{.6em}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.8}
+\renewcommand{\textfraction}{.08}
+\renewcommand{\floatpagefraction}{.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+\RequirePackage[numbers,square,sort&compress]{natbib}
+\setlength{\bibsep}{1.2pt}
+\renewcommand{\bibfont}{\footnotesize}
+\RequirePackage{xcolor}
+\definecolor{linknavy}{HTML}{1D3557}
+\RequirePackage[hyphens]{url}
+\urlstyle{same}
+\RequirePackage[colorlinks=true,allcolors=linknavy,pdfdisplaydoctitle=true,bookmarksnumbered=true,unicode=true]{hyperref}
+\RequirePackage{bookmark}
+% Vietnamese names for document parts (babel-vietnamese is not installed here).
+\renewcommand{\tablename}{Table}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\refname}{References}
+\renewcommand{\appendixname}{Appendix}
+\newcommand{\papernotes}[1]{\begin{minipage}{\linewidth}\footnotesize\setstretch{1.0}\vspace{4pt}\textit{Note.} #1\end{minipage}}
+\newcommand{\tabnote}[1]{\item \textit{Note.} #1}
+\newcommand{\evidence}[1]{\nolinkurl{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+% Two-line header cells (makecell is not installed in this runtime).
+\newcommand{\makecell}[2][c]{\begin{tabular}[c]{@{}#1@{}}#2\end{tabular}}
+\pagestyle{plain}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+% Appendix floats and equations are numbered A1, A2, ... after the bibliography (as in pmichaillat/latex-paper).
+\newcommand{\startappendix}{\clearpage\appendix
+  \setcounter{table}{0}\setcounter{figure}{0}\setcounter{equation}{0}
+  \renewcommand{\thetable}{A\arabic{table}}\renewcommand{\thefigure}{A\arabic{figure}}
+  \renewcommand{\theequation}{A\arabic{equation}}
+  \titleformat{\section}{\large\bfseries}{Appendix~\thesection.}{.7em}{}}
+\makeatother
+\AtBeginEnvironment{thebibliography}{\interlinepenalty=10000}

@@ -1,0 +1,7 @@
+stage,seconds,rss_start_mb,peak_increase_mb,rows_out
+"1. Đọc 97 quý báo cáo Parquet (2001Q1–2025Q1), kiểm schema",0.1931,849.7812,1074.5156,688668
+"2. Làm sạch kế toán, YTD → quý",0.0971,1511.4531,76.5000,688668
+3. Phân loại lý do rời panel,0.0494,1570.4219,31.6094,24064
+"4. Panel: đủ điều kiện, trần chi phí, điền KNN",1.4990,1565.0156,288.5469,635384
+"5. Lag, biến 4 quý, EWMA, phân vị nhóm, nhãn",2.0599,1083.5000,1026.6406,274043
+6. Ghi bảng biến (Parquet Zstd),0.0859,1669.8594,50.8125,274043

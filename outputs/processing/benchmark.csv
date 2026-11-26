@@ -1,0 +1,4 @@
+engine,task,median_s,min_s,rows_in
+Polars lazy (scan_parquet),end-to-end quarterly table,0.078435,0.077876,1682616
+pandas,end-to-end quarterly table,0.792587,0.776129,1682616
+PySpark 4.3.0 local[*],end-to-end quarterly table (warm),1.485323,1.257518,1682616

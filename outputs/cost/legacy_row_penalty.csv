@@ -1,0 +1,4 @@
+model,k,threshold,bayes_threshold,oot_fp_rows,oot_fn_rows,oot_penalty
+M1,10,0.102465,0.090909,229,146,1689
+M1,50,0.036608,0.019608,2163,64,5363
+M1,100,0.036608,0.009901,2163,64,8563
