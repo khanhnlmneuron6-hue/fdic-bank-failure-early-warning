@@ -27,16 +27,32 @@ This is an academic data-engineering project: most of the work concerns acquisit
 
 ```mermaid
 flowchart LR
-    A["FDIC BankFind API<br/>Financials · Failures · Institutions"] --> B["Raw layer<br/>JSON gzip + SHA-256 manifests"]
-    B --> C["Typed layer<br/>Parquet Zstd, one file per quarter"]
-    C --> D["Data quality<br/>EDA · accounting rules · YTD to quarterly"]
-    D --> E["Point-in-time panel<br/>one-quarter lag · exit-aware labels"]
-    E --> F["Features<br/>63 candidates: levels · dynamics · peers"]
-    F --> G["Models<br/>forward folds · locked config · single test pass"]
-    G --> H["Outputs<br/>quarterly alert lists · cost thresholds · SHAP"]
-    C -.- g1(["Gate 1: complete, resumable, SHA-256"])
-    E -.- g2(["Gates 2-4: no look-ahead, engine parity, train-only preprocessing"])
-    G -.- g3(["Gates 5-10: config lock, splits, MLlib parity, costs, stress, reproduction"])
+    subgraph L1["1 · Acquisition & storage"]
+        direction TB
+        A["FDIC BankFind API<br/>Financials · Failures · Institutions"] --> B["Raw layer<br/>JSON gzip + SHA-256 manifests"]
+        B --> C["Typed layer<br/>Parquet Zstd, one file per quarter"]
+        C -.- G1{{"Gate 1<br/>complete · resumable · hash check"}}
+    end
+    subgraph L2["2 · Data quality, panel & features"]
+        direction TB
+        D["Quality report & EDA<br/>accounting rules · YTD to quarterly"] --> E["Point-in-time panel<br/>one-quarter lag · exit-aware labels"]
+        E --> F["Feature table<br/>63 candidates: levels · dynamics · peers"]
+        F -.- G2{{"Gates 2–4<br/>no look-ahead · engine parity · train-only fitting"}}
+    end
+    subgraph L3["3 · Models & evaluation"]
+        direction TB
+        H["Forward folds 2008H1–2009H2<br/>model grid · ensemble · config lock"] --> I["Single test pass<br/>2013Q1–2025Q2, 78 failed banks"]
+        I --> J["Outputs<br/>quarterly top-1% alerts · cost thresholds · SHAP"]
+        I -.- G3{{"Gates 5–10<br/>lock · splits · MLlib · costs · stress · reproduction"}}
+    end
+    L1 ==> L2
+    L2 ==> L3
+    classDef stage fill:#EAF1F7,stroke:#1D3557,color:#1D3557
+    classDef output fill:#1D3557,stroke:#1D3557,color:#FFFFFF
+    classDef gate fill:#FDF1EC,stroke:#B5523B,color:#7A2E1E
+    class A,B,C,D,E,F,H,I stage
+    class J output
+    class G1,G2,G3 gate
 ```
 
 <p align="center">
